@@ -122,6 +122,11 @@ def detect_lora_or_full_from_filename(recipe_path: Optional[str]) -> str:
     return "lora"
 
 
+def _is_dataset_arn(dataset: Optional[str]) -> bool:
+    """True for a SageMaker hub DataSet ARN (``arn:aws:sagemaker:...:hub-content/<hub>/DataSet/...``)."""
+    return bool(dataset) and dataset.startswith("arn:") and "/DataSet/" in dataset
+
+
 def create_trainer(
     model: str,
     training_type: str,
@@ -183,6 +188,14 @@ def create_trainer(
                 trainer_kwargs["reward_prompt"] = custom_reward_function
             else:
                 trainer_kwargs["custom_reward_function"] = custom_reward_function
+                # RLVRTrainer.train() test-invokes the reward function on samples it reads
+                # with load_file_content(training_dataset, extension=".jsonl"), which takes
+                # only an S3 .jsonl path. A hub DataSet ARN fails there ("File must have
+                # .jsonl extension") before any job is created, so skip the client-side
+                # check for ARNs; the training job still runs the reward function.
+                if _is_dataset_arn(training_dataset):
+                    logger.info("Training dataset is a DataSet ARN; skipping client-side reward verification")
+                    trainer_kwargs["skip_reward_validation"] = True
         else:
             logger.warning(
                 f"{training_type.upper()} training typically requires custom_reward_function. " "Proceeding without it."

@@ -128,6 +128,73 @@ class TestOverrideHubRecipeImages:
         s3_client.get_object.assert_not_called()
 
 
+# Shape of the llama 3.2 3B entry on the integ test hub: llmft and verl recipes share one model.
+_MIXED_RECIPES = [
+    {"Name": "llmft-sft-lora", "CustomizationTechnique": "SFT", "Peft": "LORA", "SmtjImageUri": "llmft:v1"},
+    {"Name": "llmft-dpo-lora", "CustomizationTechnique": "DPO", "Peft": "LORA", "SmtjImageUri": "llmft:v1"},
+    {"Name": "verl-rlaif-lora", "CustomizationTechnique": "RLAIF", "Peft": "LORA", "SmtjImageUri": "verl:v1"},
+    {"Name": "verl-rlaif-fft", "CustomizationTechnique": "RLAIF", "SmtjImageUri": "verl:v1"},
+    {"Name": "eval", "SmtjImageUri": "llmft:v1"},
+]
+
+
+def _imported_images(sm_client):
+    doc = json.loads(sm_client.import_hub_content.call_args[1]["HubContentDocument"])
+    return {r["Name"]: r["SmtjImageUri"] for r in doc["RecipeCollection"]}
+
+
+class TestOverrideScopedToTechnique:
+    """A verl RLAIF test must not swap the llmft SFT/DPO images (and the other way round)."""
+
+    def test_only_the_technique_recipes_change(self, sm_client):
+        sm_client.describe_hub_content.return_value = _make_hub_response(_MIXED_RECIPES)
+        override_hub_recipe_images(sm_client, "hub", "model", "verl:candidate", customization_technique="RLAIF")
+        assert _imported_images(sm_client) == {
+            "llmft-sft-lora": "llmft:v1",
+            "llmft-dpo-lora": "llmft:v1",
+            "verl-rlaif-lora": "verl:candidate",
+            "verl-rlaif-fft": "verl:candidate",
+            "eval": "llmft:v1",
+        }
+
+    def test_peft_narrows_further_and_missing_peft_means_fft(self, sm_client):
+        recipes = [dict(r) for r in _MIXED_RECIPES] + [
+            {"Name": "rlaif-null-peft", "CustomizationTechnique": "RLAIF", "Peft": None, "SmtjImageUri": "verl:v1"}
+        ]
+        sm_client.describe_hub_content.return_value = _make_hub_response(recipes)
+        override_hub_recipe_images(
+            sm_client, "hub", "model", "verl:candidate", customization_technique="RLAIF", peft="FFT"
+        )
+        images = _imported_images(sm_client)
+        assert images["verl-rlaif-fft"] == images["rlaif-null-peft"] == "verl:candidate"
+        assert images["verl-rlaif-lora"] == "verl:v1"
+
+    def test_only_matching_k8s_templates_are_patched(self, sm_client, s3_client):
+        recipes = [{**r, "HpEksPayloadTemplateS3Uri": f"s3://bucket/{r['Name']}.yaml"} for r in _MIXED_RECIPES[:3]]
+        sm_client.describe_hub_content.return_value = _make_hub_response(recipes)
+        s3_client.get_object.side_effect = lambda **kw: {"Body": BytesIO(b"image: llmft:v1")}
+        override_hub_recipe_images(
+            sm_client,
+            "hub",
+            "model",
+            "llmft:candidate",
+            s3_client=s3_client,
+            update_k8s_templates=True,
+            customization_technique="SFT",
+        )
+        assert [c[1]["Key"] for c in s3_client.get_object.call_args_list] == ["llmft-sft-lora.yaml"]
+
+    def test_no_match_writes_nothing(self, sm_client):
+        sm_client.describe_hub_content.return_value = _make_hub_response(_MIXED_RECIPES)
+        assert override_hub_recipe_images(sm_client, "hub", "model", "x:y", customization_technique="CPT") is True
+        sm_client.import_hub_content.assert_not_called()
+
+    def test_without_filters_every_recipe_changes(self, sm_client):
+        sm_client.describe_hub_content.return_value = _make_hub_response(_MIXED_RECIPES)
+        override_hub_recipe_images(sm_client, "hub", "model", "x:y")
+        assert set(_imported_images(sm_client).values()) == {"x:y"}
+
+
 class TestUpdateS3TemplateImage:
     def test_replaces_old_image(self, s3_client):
         s3_client.get_object.return_value = {"Body": BytesIO(b"image: old:v1\nfoo: bar")}

@@ -84,6 +84,11 @@ queue_name: null
 # Job that the default "K8sJobMode" creates (it lacks the kueue.x-k8s.io/queue-name label).
 ray_submission_mode: SidecarMode
 
+# Seconds a verl RayJob may run after it starts (under Kueue: after admission) before KubeRay fails it
+# (DeadlineExceeded) and deletes its RayCluster. With SidecarMode, a RayJob whose submission failed
+# otherwise stays Initializing and holds its nodes indefinitely. null = no limit.
+ray_active_deadline_seconds: null
+
 # CPU instance type(s) for the Ray submitter node (optional).
 # Also used as the coarse fallback for CPU sub-services that are not named
 # explicitly in override_sub_instance_type below.

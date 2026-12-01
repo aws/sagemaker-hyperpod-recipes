@@ -1,5 +1,6 @@
 import json
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import mock_open, patch
@@ -10,6 +11,7 @@ from launcher.nova.launchers import (
     SMNovaK8SLauncherPPO,
     SMNovaK8SLauncherRFT,
     SMNovaK8SLauncherSFT,
+    SMNovaSMTJLauncherRFT,
     get_cpu_instance_types,
     get_legacy_quoted_recipes,
     get_override_sub_instance_types,
@@ -1103,3 +1105,70 @@ class TestNovaLegacyQuotedRecipesBackwardCompat(unittest.TestCase):
         self.assertIn("use_kl_loss: {{use_kl_loss}}", result)
         self.assertNotIn("'{{replicas}}'", result)
         self.assertNotIn("'{{use_kl_loss}}'", result)
+
+
+class TestSMNovaSMTJLauncherRFTLaunchJson(unittest.TestCase):
+    """The SMTJ RFT launch.json resolves root-relative interpolations against the recipe.
+
+    The shipped SMTJ RFT recipes set save_steps: ${oc.select:training_config.trainer.max_steps}.
+    oc.select resolves from the config root, and cfg.recipes sits under the hydra root, so
+    read in place the value is None, which the processor would publish as the param's
+    default. Both the processor's config and training_recipe.json must see the real value.
+    """
+
+    RECIPE = "fine-tuning/nova/test/nova_smtj_rft"
+    JOB = "test_smtj_rft_job"
+
+    def test_save_steps_resolves_to_max_steps(self):
+        recipe = {
+            "run": {"name": self.JOB},
+            "training_config": {
+                "trainer": {"max_steps": 5, "save_steps": "${oc.select:training_config.trainer.max_steps}"}
+            },
+        }
+        seen = {}
+
+        class FakeProcessor:
+            def __init__(self, recipes_cfg, platform):
+                seen["save_steps"] = recipes_cfg.training_config.trainer.save_steps
+                seen["platform"] = platform
+
+            def process_recipe(self, recipe_file_path, dont_override_list=None):
+                return OmegaConf.create({"run": {"name": "{{name}}"}})
+
+            def get_additional_data(self, recipe_file_path):
+                return [{"Name": "test"}, {}, {}]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe_file = root / "recipes_collection" / "recipes" / f"{self.RECIPE}.yaml"
+            recipe_file.parent.mkdir(parents=True)
+            OmegaConf.save(OmegaConf.create(recipe), recipe_file)
+            (root / self.JOB).mkdir()
+            cfg = OmegaConf.create(
+                {
+                    "recipes": recipe,
+                    "base_results_dir": tmp,
+                    "launch_json": True,
+                    "container": "test_container",
+                    "cluster": {"instance_type": "p5.48xlarge"},
+                    "cluster_type": "sm_jobs",
+                }
+            )
+            cwd = os.getcwd()
+            os.chdir(tmp)  # create_launch_json reads ./recipes_collection and writes to cwd
+            try:
+                with patch.dict(os.environ, {"AWS_REGION": "us-east-1"}), patch(
+                    "launcher.nova.launchers.get_recipe_file_path", return_value=self.RECIPE
+                ), patch("launcher.nova.launchers.NovaRecipeTemplateProcessor", FakeProcessor), patch.object(
+                    SMNovaSMTJLauncherRFT, "_prepare_output_dir"
+                ):
+                    SMNovaSMTJLauncherRFT(cfg)  # sm_jobs: __init__ builds the launch.json
+            finally:
+                os.chdir(cwd)
+            launch_json = json.loads((root / self.JOB / "launch.json").read_text())
+
+        self.assertEqual(seen["platform"], "sm_jobs")
+        self.assertEqual(seen["save_steps"], 5)
+        trainer = launch_json["training_recipe.json"]["recipes"]["training_config"]["trainer"]
+        self.assertEqual(trainer["save_steps"], 5)

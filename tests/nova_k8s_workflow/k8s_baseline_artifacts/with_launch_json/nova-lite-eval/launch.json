@@ -20,7 +20,7 @@
     "ServerlessMeteringType": "Token-based",
     "Model_ID": "nova-textgeneration-micro",
     "Versions": [
-      "2.3.1"
+      "2.3.2"
     ],
     "OutputConfig": {
       "SageMakerInferenceRecipeName": "default"
@@ -203,7 +203,8 @@
       "category": "system",
       "visibility_tier": "tertiary",
       "display_name": "Instance type",
-      "hint": "Select instance type"
+      "hint": "Select instance type",
+      "control_type": "dropdown"
     }
   },
   "regional_parameters": {

@@ -45,6 +45,57 @@ class CLIResult:
 
 EXPECTED_INIT_FILES = ["config.yaml", "k8s.jinja", ".override_spec.json"]
 
+KUEUE_QUEUE_NAME_LABEL = "kueue.x-k8s.io/queue-name"
+KUEUE_PRIORITY_CLASS_LABEL = "kueue.x-k8s.io/priority-class"
+
+
+def add_kueue_labels(content: str, queue_name: Optional[str], priority_class: Optional[str]) -> str:
+    """Add Kueue labels to the HyperPodPyTorchJob in a hub recipe ``k8s.jinja``.
+
+    ``hyp-recipe-job`` has no queue/priority parameters (``hyp-pytorch-job`` does), so patch the
+    template where ``hyp-pytorch-job``'s own template puts them: the job's ``metadata.labels`` and
+    each replica's pod template ``metadata.labels``. A Kueue-managed job gets ``JOB_NAME`` from the
+    HyperPod Training Operator, which rejects a user-set value, so a queue also drops that env var
+    (as the K8s launcher's Helm chart does).
+    """
+    labels = [
+        (k, v) for k, v in ((KUEUE_QUEUE_NAME_LABEL, queue_name), (KUEUE_PRIORITY_CLASS_LABEL, priority_class)) if v
+    ]
+    head, sep, job = content.partition("kind: HyperPodPyTorchJob\n")
+    if not labels or not sep or any(k in job for k, _ in labels):
+        return content
+
+    def lines(indent: str) -> str:
+        return "".join(f'{indent}{k}: "{v}"\n' for k, v in labels)
+
+    # Job: hub templates have `  labels:` (with `app: {{name}}`) under the job's metadata.
+    job = re.sub(r"\A(metadata:\n(?:  .*\n)*?  labels:\n)", lambda m: m.group(1) + lines("    "), job)
+    # Pods: `template:` directly followed by `spec:` gets a metadata.labels block.
+    job = re.sub(
+        r"(?m)^( +template:\n)( +)spec:",
+        lambda m: f"{m.group(1)}{m.group(2)}metadata:\n{m.group(2)}  labels:\n{lines(m.group(2) + '    ')}{m.group(2)}spec:",
+        job,
+    )
+    if queue_name:
+        job = re.sub(r"(?m)^ +- name: JOB_NAME\n +value: .*\n", "", job)
+    return head + sep + job
+
+
+def add_configmap_namespace(content: str) -> str:
+    """Put each ConfigMap in a hub recipe ``k8s.jinja`` in the job's namespace.
+
+    Hub templates set ``namespace: {{namespace}}`` on the HyperPodPyTorchJob but not on its
+    ``training-config-{{name}}`` ConfigMap, and ``hyp create`` creates a document without a namespace
+    in ``default``. In any other namespace the job's pods then wait forever on the volume mount
+    (``configmap "training-config-..." not found``).
+    """
+    docs = content.split("\n---")
+    for i, doc in enumerate(docs):
+        if not re.search(r"(?m)^kind: ConfigMap$", doc) or re.search(r"(?m)^metadata:\n(?:  .*\n)*?  namespace:", doc):
+            continue
+        docs[i] = re.sub(r"(?m)^metadata:\n", "metadata:\n  namespace: {{namespace}}\n", doc, count=1)
+    return "\n---".join(docs)
+
 
 def run_hyp_command(
     args: list[str],
@@ -145,6 +196,11 @@ class HpCliRecipeJobBuilder:
         self._instance_type: Optional[str] = None
         self._namespace: str = "default"
         self._job_name: Optional[str] = None
+        # Kueue LocalQueue / WorkloadPriorityClass; set for task-governance namespaces
+        self._queue_name: Optional[str] = None
+        self._priority_class: Optional[str] = None
+        # Image the job must run (the build under test); init() writes it into k8s.jinja
+        self._expected_image: Optional[str] = None
 
         # Data configuration
         self._data_path: Optional[str] = None
@@ -185,6 +241,27 @@ class HpCliRecipeJobBuilder:
     def with_job_name(self, name: str) -> "HpCliRecipeJobBuilder":
         """Set a custom job name."""
         self._job_name = name
+        return self
+
+    def with_expected_image(self, image: Optional[str]) -> "HpCliRecipeJobBuilder":
+        """Run the job with ``image`` instead of the one in the hub recipe's K8s template.
+
+        The template comes from the hub (prod JumpStart bucket, which the test cannot write), so
+        ``init()`` patches the local ``k8s.jinja`` copy with ``patch_template_image``.
+        """
+        self._expected_image = image or None
+        return self
+
+    def with_kueue(
+        self, queue_name: Optional[str] = None, priority_class: Optional[str] = None
+    ) -> "HpCliRecipeJobBuilder":
+        """Set the Kueue queue and priority class labels for the job and its pods.
+
+        A HyperPod task-governance namespace (``hyperpod-ns-*``) rejects a job without a
+        ``kueue.x-k8s.io/queue-name`` label (``hyp create`` reports a bare 422).
+        """
+        self._queue_name = queue_name
+        self._priority_class = priority_class
         return self
 
     def with_data_config(
@@ -240,6 +317,10 @@ class HpCliRecipeJobBuilder:
         )
         if result.success:
             self._patch_k8s_jinja()
+            self.patch_kueue_labels()
+            self.patch_configmap_namespace()
+            if self._expected_image:
+                self.patch_template_image(self._expected_image)
         return result
 
     def _patch_k8s_jinja(self):
@@ -476,6 +557,52 @@ class HpCliRecipeJobBuilder:
         logger.info("k8s.jinja SCRIPT_PATH already correct, no patch needed")
         return False
 
+    def patch_kueue_labels(self) -> bool:
+        """Apply ``add_kueue_labels`` to the local ``k8s.jinja``. Called by ``init()``.
+
+        No-op without a ``with_kueue`` value. Returns True if the file was patched.
+        """
+        if not (self._queue_name or self._priority_class) or not self._job_dir:
+            return False
+        k8s_path = os.path.join(self._job_dir, "k8s.jinja")
+        if not os.path.exists(k8s_path):
+            return False
+        with open(k8s_path) as f:
+            content = f.read()
+        patched = add_kueue_labels(content, self._queue_name, self._priority_class)
+        label = KUEUE_QUEUE_NAME_LABEL if self._queue_name else KUEUE_PRIORITY_CLASS_LABEL
+        if patched.count(label) < 2:  # expected on the job and on at least one pod template
+            logger.warning(
+                "k8s.jinja does not have the expected HyperPodPyTorchJob shape; Kueue labels were not added "
+                "to both the job and its pods, so a task-governance namespace may reject it (HTTP 422)"
+            )
+        if patched == content:
+            return False
+        with open(k8s_path, "w") as f:
+            f.write(patched)
+        logger.info(f"Added Kueue labels (queue={self._queue_name}, priority={self._priority_class}) to k8s.jinja")
+        return True
+
+    def patch_configmap_namespace(self) -> bool:
+        """Apply ``add_configmap_namespace`` to the local ``k8s.jinja``. Called by ``init()``.
+
+        Returns True if the file was patched.
+        """
+        if not self._job_dir:
+            return False
+        k8s_path = os.path.join(self._job_dir, "k8s.jinja")
+        if not os.path.exists(k8s_path):
+            return False
+        with open(k8s_path) as f:
+            content = f.read()
+        patched = add_configmap_namespace(content)
+        if patched == content:
+            return False
+        with open(k8s_path, "w") as f:
+            f.write(patched)
+        logger.info("Set the ConfigMap namespace to the job namespace in k8s.jinja")
+        return True
+
     def cleanup(self):
         """Delete the K8s job (if submitted) and remove the temp directory."""
         if self._submitted:
@@ -540,18 +667,23 @@ class HpCliValidationLauncher(BaseLauncher):
         self._namespace = getattr(self.hpcli_config, "namespace", "default")
 
         self._hub_overridden = False
+        self._hub_overridden_techniques: set = set()
         self._hub_override_lock = threading.Lock()
 
     # ---- Hub override (same as before) -----------------------------------
 
-    def _ensure_hub_overridden(self):
-        """Override private hub container image once (thread-safe)."""
-        with self._hub_override_lock:
-            if not self._hub_overridden:
-                self._override_hub_container_image()
-                self._hub_overridden = True
+    def _ensure_hub_overridden(self, technique: Optional[str] = None):
+        """Override the private hub container image once per technique (thread-safe).
 
-    def _override_hub_container_image(self):
+        ``_hub_overridden`` set to True skips the override altogether.
+        """
+        with self._hub_override_lock:
+            if self._hub_overridden or technique in self._hub_overridden_techniques:
+                return
+            self._override_hub_container_image(technique)
+            self._hub_overridden_techniques.add(technique)
+
+    def _override_hub_container_image(self, technique: Optional[str] = None):
         """Override SmtjImageUri and K8s template image in the private hub.
 
         Delegates to the shared ``override_hub_recipe_images`` utility with
@@ -578,6 +710,8 @@ class HpCliValidationLauncher(BaseLauncher):
             expected_image=expected_image,
             s3_client=s3,
             update_k8s_templates=True,
+            # Only the recipes this technique selects, so other tests on the same hub model keep theirs
+            customization_technique=technique,
         )
 
     # ---- Job lifecycle (builder pattern) ---------------------------------
@@ -599,6 +733,11 @@ class HpCliValidationLauncher(BaseLauncher):
             .with_instance_type(instance_type)
             .with_namespace(self._namespace)
             .with_job_name(job_name)
+            .with_expected_image(getattr(self.hpcli_config, "expected_container_image", ""))
+            .with_kueue(
+                queue_name=getattr(self.hpcli_config, "queue_name", None),
+                priority_class=getattr(self.hpcli_config, "priority_class", None),
+            )
             .with_data_config(
                 data_path=self.hpcli_config.data_path,
                 output_path=self.hpcli_config.output_path,
@@ -613,7 +752,7 @@ class HpCliValidationLauncher(BaseLauncher):
 
     def launch_job(self, recipe: str) -> bool:
         """Full CLI flow using the builder: override hub → init → configure → validate → create → monitor → delete."""
-        self._ensure_hub_overridden()
+        self._ensure_hub_overridden(self._extract_technique(recipe))
 
         builder = self._build_job(recipe)
 
@@ -637,6 +776,10 @@ class HpCliValidationLauncher(BaseLauncher):
             self._record_failure(recipe, str(e))
             return False
         finally:
+            try:
+                self._refresh_credentials_if_needed()
+            except Exception as e:
+                logger.error(f"Could not refresh credentials before deleting {builder.job_name}: {e}")
             builder.cleanup()
 
     def _monitor_job(
@@ -647,6 +790,17 @@ class HpCliValidationLauncher(BaseLauncher):
         terminal_statuses = ["succeeded", "completed", "failed"]
 
         while time.time() - start < timeout:
+            # The builder shares self.aws_env, which a refresh updates in place. Without this the
+            # assumed-role session expires after ~1 h and describe/delete fail with ExpiredToken.
+            # A failed refresh (e.g. STS throttling) must not fail a running job: keep polling with the
+            # current credentials, which are still valid for up to REFRESH_THRESHOLD_MINUTES, and retry
+            # the refresh on the next poll.
+            try:
+                self._refresh_credentials_if_needed()
+            except Exception as e:
+                logger.warning(
+                    f"Could not refresh credentials while monitoring {builder.job_name}; retrying next poll: {e}"
+                )
             result = builder.describe()
             if result.success:
                 stdout_lower = result.stdout.lower()

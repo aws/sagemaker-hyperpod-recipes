@@ -1570,10 +1570,17 @@ class SMNovaSMTJLauncherRFT(NovaK8SLauncher):
         if self.recipe_file_path is None:
             raise KeyError("Recipe file path not found in hydra")
         else:
+            # Re-root before templatization: interpolations like
+            # ${oc.select:training_config.trainer.max_steps} are resolved from the config
+            # ROOT, and self.cfg.recipes is a child of the hydra root, so the path misses
+            # and yields None. apply_template() would then back-fill that None as the
+            # override parameter's `default`, shipping `required: true` with `default: null`.
+            # OmegaConf.create() detaches a copy whose root is the recipe itself.
+            recipes_cfg = OmegaConf.create(self.cfg.recipes)
+            OmegaConf.resolve(recipes_cfg)
+
             # Create recipe template processor for Nova recipes
-            self.recipe_template_processor = NovaRecipeTemplateProcessor(
-                self.cfg.recipes, platform=self.cfg.cluster_type
-            )
+            self.recipe_template_processor = NovaRecipeTemplateProcessor(recipes_cfg, platform=self.cfg.cluster_type)
             # Pass the recipe file path to process_recipe
             templatized_recipe = None
             if self.cfg.cluster_type == "sm_jobs" or self.cfg.cluster == "sm_jobs":
@@ -1611,6 +1618,9 @@ class SMNovaSMTJLauncherRFT(NovaK8SLauncher):
 
             full_recipe_path = os.path.join("./recipes_collection/recipes", self.recipe_file_path + ".yaml")
             untemplated_recipe = OmegaConf.load(full_recipe_path)
+            # Resolve while the recipe is still its own root — wrapping it under "recipes"
+            # first would move the root and turn root-relative ${oc.select:...} into None.
+            OmegaConf.resolve(untemplated_recipe)
             wrapped_recipe = OmegaConf.create({"recipes": untemplated_recipe})
             recipe_container = OmegaConf.to_container(wrapped_recipe, resolve=True)
             launch_json["training_recipe.json"] = recipe_container

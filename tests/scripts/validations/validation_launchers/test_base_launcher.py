@@ -433,6 +433,45 @@ class TestCredentialRefresh(unittest.TestCase):
         # Should NOT be called — threshold + 1 sec is still safe
         mock_boto_client.return_value.assume_role.assert_not_called()
 
+    def test_concurrent_refreshes_assume_the_role_once(self):
+        """Up to 10 job threads share one launcher; only the first past the threshold calls AssumeRole."""
+        import threading
+        import time
+
+        launcher = self._create_launcher_with_assumed_role(expiry=datetime.now(timezone.utc) + timedelta(minutes=5))
+        new_expiry = datetime.now(timezone.utc) + timedelta(hours=1)
+        calls = []
+
+        def fake_assume(role_arn, session_name, logger):
+            calls.append(threading.current_thread().name)
+            time.sleep(0.05)  # keep the other threads waiting on the lock
+            creds = {"AccessKeyId": "NEW_KEY", "SecretAccessKey": "NEW_SECRET", "SessionToken": "NEW_TOKEN"}
+            return creds, new_expiry, MagicMock()
+
+        with patch.object(BaseLauncher, "assume_role_credentials", side_effect=fake_assume):
+            start = threading.Barrier(10)
+
+            def refresh():
+                start.wait()
+                launcher._refresh_credentials_if_needed()
+
+            threads = [threading.Thread(target=refresh) for _ in range(10)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(launcher._credentials_expiry, new_expiry)
+        self.assertEqual(launcher.aws_env["AWS_SESSION_TOKEN"], "NEW_TOKEN")
+
+    def test_failed_refresh_releases_the_lock(self):
+        launcher = self._create_launcher_with_assumed_role(expiry=datetime.now(timezone.utc) + timedelta(minutes=5))
+        with patch.object(BaseLauncher, "assume_role_credentials", side_effect=RuntimeError("Throttling")):
+            with self.assertRaises(RuntimeError):
+                launcher._refresh_credentials_if_needed()
+        self.assertFalse(BaseLauncher._credentials_refresh_lock.locked())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -32,6 +32,18 @@
             }
         }
     },
+    "huggingface-vlm-qwen3-8-27b": {
+        "sm_jobs": {
+            "container_image": {
+                "gamma": {
+                    "us-west-2": "839249767557.dkr.ecr.us-west-2.amazonaws.com/mtrl-recipes:rft-trainer-v1.0.0"
+                },
+                "prod": {
+                    "us-west-2": "920498770698.dkr.ecr.us-west-2.amazonaws.com/mtrl-recipes:rft-trainer-v1.0.0"
+                }
+            }
+        }
+    },
   "mtrl": {
     "sm_jobs": {
       "container_image": {
@@ -53,6 +65,7 @@
     "openai-reasoning-gpt-oss-20b",
     "nova-textgeneration-lite-v2",
     "huggingface-vlm-gemma-4-31b-it",
-    "huggingface-vlm-qwen3-6-27b"
+    "huggingface-vlm-qwen3-6-27b",
+    "huggingface-vlm-qwen3-8-27b"
   ]
 }

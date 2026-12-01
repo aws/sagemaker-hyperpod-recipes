@@ -185,4 +185,4 @@ training_config:
     output_path: /opt/ml/metering
   - _target_: verl.utils.device.set_expandable_segments
     enable: true
-version: 2.0.1
+version: 2.0.3

@@ -86,6 +86,9 @@ def main():
 
     additional_estimator_kwargs = sm_jobs_config.get("additional_estimator_kwargs", omegaconf.DictConfig(dict()))
     additional_estimator_kwargs = OmegaConf.to_container(additional_estimator_kwargs)
+    # SageMaker rejects CreateTrainingJob on P6 when the profiler is on, and the SDK turns it on by default.
+    if args.instance_type.startswith(("ml.p6", "p6")):
+        additional_estimator_kwargs.setdefault("disable_profiler", True)
 
     tensorboard_config = sm_jobs_config.get("tensorboard_config")
     if tensorboard_config:

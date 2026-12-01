@@ -384,5 +384,113 @@ class TestUpdateSingleHubContent(unittest.TestCase):
         mock_sagemaker.import_hub_content.assert_not_called()
 
 
+class _FakeHub:
+    """Stateful describe/import pair so sequential overrides see each other's writes."""
+
+    def __init__(self, recipes):
+        self.doc = {"RecipeCollection": recipes}
+        self.version = "1.0.0"
+
+    def describe_hub_content(self, **_):
+        return {"HubContentDocument": json.dumps(self.doc), "HubContentVersion": self.version}
+
+    def import_hub_content(self, **kwargs):
+        self.doc = json.loads(kwargs["HubContentDocument"])
+        self.version = kwargs["HubContentVersion"]
+
+    def image(self, name):
+        return next(r["SmtjImageUri"] for r in self.doc["RecipeCollection"] if r["Name"] == name)
+
+
+class TestHubOverrideTargetsSelectedRecipes(unittest.TestCase):
+    """Overrides for one recipe must not change the image of recipes another test launches."""
+
+    LLMFT = "123456789012.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes:llmft-v1.1.0"
+    VERL = "123456789012.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes:verl-v1.1.0-smtj"
+    SFT_LORA = "fine-tuning/gpt_oss/llmft_gpt_oss_20b_seq4k_gpu_sft_lora.yaml"
+    SFT_FFT = "fine-tuning/gpt_oss/llmft_gpt_oss_20b_seq4k_gpu_sft_fft.yaml"
+    RLAIF_LORA = "fine-tuning/gpt_oss/verl-grpo-rlaif-gpt-oss-20b-lora.yaml"
+
+    def setUp(self):
+        self.config = OmegaConf.create(
+            {
+                "serverless_config": {
+                    "region": "us-west-2",
+                    "endpoint": "beta",
+                    "hub_account_id": "123456789012",
+                    "hub_name": "TestPrivateHub",
+                    "model_version": "2.7.14",
+                },
+                "container_info": {"llmft": {"smjobs": self.LLMFT}, "verl": {"smjobs": self.VERL}},
+                "recipe_type_config": {
+                    "verl_rlaif": {
+                        "detection_keywords": ["rlaif"],
+                        "model_config_key": "verl",
+                        "container_key": "verl",
+                    },
+                    "sft": {"detection_keywords": ["sft"], "model_config_key": "llmft", "container_key": "llmft"},
+                },
+            }
+        )
+        self.hub = _FakeHub(
+            [
+                {"Name": "sft_lora", "CustomizationTechnique": "SFT", "Peft": "LORA", "SmtjImageUri": "old"},
+                {"Name": "sft_fft", "CustomizationTechnique": "SFT", "SmtjImageUri": "old"},
+                {"Name": "rlaif_lora", "CustomizationTechnique": "RLAIF", "Peft": "LORA", "SmtjImageUri": "old"},
+                {"Name": "eval", "Type": "Evaluation", "SmtjImageUri": "old"},
+            ]
+        )
+
+    def _launcher(self):
+        with patch("boto3.Session"), patch(
+            "scripts.validations.validation_launchers.serverless_launcher.get_recipes_folder", return_value="/fake"
+        ), patch.object(
+            ServerlessValidationLauncher, "_load_model_mapping", return_value={"gpt-oss-20b": "gpt-oss-20b"}
+        ):
+            return ServerlessValidationLauncher(Mock(), self.config)
+
+    def test_only_matching_technique_and_peft_is_rewritten(self):
+        launcher = self._launcher()
+
+        self.assertTrue(launcher._update_single_hub_content(self.hub, "gpt-oss-20b", self.SFT_LORA))
+
+        self.assertEqual(self.hub.image("sft_lora"), self.LLMFT)
+        self.assertEqual(self.hub.image("sft_fft"), "old")
+        self.assertEqual(self.hub.image("rlaif_lora"), "old")
+        self.assertEqual(self.hub.image("eval"), "old")
+
+    def test_recipe_without_peft_matches_fft(self):
+        launcher = self._launcher()
+
+        launcher._update_single_hub_content(self.hub, "gpt-oss-20b", self.SFT_FFT)
+
+        self.assertEqual(self.hub.image("sft_fft"), self.LLMFT)
+        self.assertEqual(self.hub.image("sft_lora"), "old")
+
+    def test_parallel_llmft_and_verl_tests_keep_their_own_images(self):
+        """Regression: a verl RLAIF override used to switch the llmft SFT recipe to the verl image."""
+        sft_worker, rlaif_worker = self._launcher(), self._launcher()
+
+        sft_worker._update_single_hub_content(self.hub, "gpt-oss-20b", self.SFT_LORA)
+        rlaif_worker._update_single_hub_content(self.hub, "gpt-oss-20b", self.RLAIF_LORA)
+
+        self.assertEqual(self.hub.image("sft_lora"), self.LLMFT)
+        self.assertEqual(self.hub.image("rlaif_lora"), self.VERL)
+
+    def test_launch_job_overrides_each_recipe_of_a_run_name(self):
+        """Two recipes with the same run.name select different hub recipes, so both must override."""
+        launcher = self._launcher()
+        launcher.model_mapping = {}  # stop launch_job right after the override
+
+        with patch.object(launcher, "_extract_run_name_from_recipe", return_value="gpt-oss-20b"), patch.object(
+            launcher, "_override_hub_content"
+        ) as mock_override:
+            launcher.launch_job(self.SFT_LORA)
+            launcher.launch_job(self.SFT_FFT)
+            launcher.launch_job(self.SFT_LORA)
+
+        self.assertEqual([c.kwargs["recipe"] for c in mock_override.call_args_list], [self.SFT_LORA, self.SFT_FFT])
+
+
 if __name__ == "__main__":
     unittest.main()

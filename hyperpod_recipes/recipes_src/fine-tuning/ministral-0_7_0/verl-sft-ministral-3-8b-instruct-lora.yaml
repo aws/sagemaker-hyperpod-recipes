@@ -10,7 +10,7 @@ defaults:
   - /hydra_config/verl-0_7_0/sft/peft/lora
   - _self_
 display_name: "Ministral-3-8B-Instruct-2512-BF16 SFT LoRA Fine-Tuning (Text)"
-version: 2.0.5
+version: 2.0.7
 instance_types:
 - ml.p5.48xlarge
 - ml.p4de.24xlarge

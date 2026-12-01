@@ -24,13 +24,15 @@ This repository contains **v2.0.0** of Amazon SageMaker HyperPod recipes, which 
 ### Supported Models
 
 - **Amazon Nova**: Micro, Lite, Pro
+- **Amazon Ergo**: 1.0
 - **Gemma**: 4 (E2B, E4B, 26B, 31B)
 - **Llama**: 3.1, 3.2, 3.3 (1B - 90B), 4 Scout (17B)
 - **DeepSeek R1 Distilled**: Llama (8B, 70B), Qwen (1.5B, 7B, 14B, 32B)
 - **GPT-OSS**: 20B, 120B
+- **Ministral**: 3 (3B, 8B, 14B)
 - **Muse-Glimmer**: 30B
 - **Nemotron**: 3 Nano (4B, 30B), 3 Super (120B), 3.5 Lightning (30B)
-- **Qwen**: 2.5 (0.5B - 72B), 3 (0.6B - 32B), 3.5 (4B - 27B), 3.6 (27b)
+- **Qwen**: 2.5 (0.5B - 72B), 3 (0.6B - 32B), 3.5 (4B - 27B, 35B-A3B, 122B-A10B), 3.6 (27B, 35B-A3B), 3.8 (27B)
 
 ### Supported Techniques
 
@@ -61,13 +63,15 @@ Advanced fine-tuning framework with optimized implementations for:
 - Qwen models (2.5, 3)
 - Techniques: SFT (Full Fine-Tuning and LoRA), DPO (Full Fine-Tuning and LoRA)
 
-#### VERL (Versatile Reinforcement Learning)
+#### VERL (Volcano Engine Reinforcement Learning)
 Reinforcement learning framework using the GRPO algorithm for:
-- Gemma models (4) (LoRA only)
+- Ergo models (1.0) (SFT LoRA only) — verl 0.9
+- Gemma models (4)
 - Llama models (3.1, 3.2, 3.3)
-- Muse-Glimmer models (30B)
+- Ministral models (3 3B, 3 8B, 3 14B)
+- Muse-Glimmer models (30B) (SFT only)
 - Nemotron models (3 Nano 4B, 3 Nano 30B, 3 Super 120B, 3.5 Lightning 30B)
-- Qwen models (2.5, 3, 3.5, 3.6)
+- Qwen models (2.5, 3, 3.5, 3.6, 3.8)
 - DeepSeek R1 Distilled models
 - GPT-OSS models
 - Techniques: RLAIF and RLVR, both available with Full Fine-Tuning or LoRA
@@ -162,10 +166,11 @@ The following container images are available for different recipe types:
 - **For LLMFT recipes**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes:llmft-v1.0.0`
 - **For VERL 0.5.0 recipes (EKS)**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes:verl-v1.0.0-eks`
 - **For VERL 0.5.0 recipes (SageMaker Training Jobs)**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes:verl-v1.0.0-smtj`
-- **For VERL 0.7.0 recipes**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj`
-- **For VERL 0.7.0 Gemma 4 recipes**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj-tf58`
-- **For VERL 0.7.0 Nemotron 3 Nano 30B / 3 Super recipes**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj-vllm012`
-- **For VERL 0.7.0 Nemotron 3.5 Lightning and Nemotron 3 Nano 4B recipes**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.2-smtj-megatron`
+- **For VERL 0.7.0 recipes**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj`
+- **For VERL 0.7.0 Gemma 4 recipes**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-tf58`
+- **For VERL 0.7.0 Nemotron 3 Nano 30B / 3 Super recipes**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-vllm012`
+- **For VERL 0.7.0 Nemotron 3.5 Lightning and Nemotron 3 Nano 4B recipes**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-megatron`
+- **For VERL 0.9.0 recipes (Amazon Ergo)**: `327873000638.dkr.ecr.us-east-1.amazonaws.com/hyperpod-recipes-verl-0-9-0:verl-v1.0.3-smtj`
 
 To use a container image for training, modify the `recipes_collection/config.yaml` file with your chosen container image:
 
@@ -254,7 +259,7 @@ To run Amazon Nova recipe on SageMaker HyperPod clusters orchestrated by Amazon 
 
 ### Running a recipe on a SageMaker HyperPod cluster orchestrated by Slurm
 
-> **Note:** Only LLMFT recipes are supported on Slurm clusters. VERL recipes are not supported on Slurm but are available on EKS and SageMaker training jobs.
+> **Note:** verl recipes are supported on all three serverful platforms: Amazon SageMaker HyperPod with Amazon EKS, Amazon SageMaker HyperPod with Slurm, and Amazon SageMaker Training Jobs (SMTJ). LLMFT recipes are also supported on all three serverful platforms.
 
 To run a recipe on a HyperPod cluster with Slurm, SSH into the head node and clone the HyperPod recipes repository onto a shared filesystem (FSx or NFS). Follow the installation instructions to set up a Python virtual environment with the required dependencies.
 

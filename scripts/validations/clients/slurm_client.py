@@ -341,8 +341,11 @@ class SlurmClient:
         return tarball
 
     def _validate_platform_auth(self):
+        # Round-trips to slurmctld but prints nothing: the SSM interactive session drops
+        # partway through larger outputs, and a full `squeue` of a backlogged queue
+        # (2026-11-12: ~24 pending jobs) is enough to lose the exit-code marker.
         self.logger.info("Validating connection to slurm cluster controller")
-        self.run(["squeue"])
+        self.run(["squeue --noheader --format=%i > /dev/null"])
 
     def _clean_local_dir(self):
         """Clean up local artifacts"""

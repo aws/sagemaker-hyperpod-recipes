@@ -28,6 +28,7 @@ override_parameters, exactly as the launch.json generator does.
 
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -409,6 +410,13 @@ class TestVerlSequenceLengthClamp:
         assert spec["max"] == 1024  # floored to default, not 100
         assert spec["max"] >= spec["min"]
 
+    def test_bounds_hook_is_a_no_op_without_override_params(self, processor):
+        # No override params means nothing to bound: the hook returns False before it
+        # loads the recipe, so a path that does not exist is never read.
+        with patch.object(processor, "_load_recipe_config") as load:
+            assert processor._apply_recipe_specific_bounds({}, "fine-tuning/does-not-exist") is False
+        load.assert_not_called()
+
 
 def _largest_power_of_two_at_most(n):
     return 1 << (int(n).bit_length() - 1)
@@ -541,3 +549,19 @@ class TestVerlPow2LengthCap:
         pow2_processor.process_recipe(recipe_file_path=other)
         _, override_params, _ = pow2_processor.get_additional_data(other)
         assert override_params["dataset_max_len"]["max"] == 33280
+
+
+def _global_batch_size(recipe_path):
+    base = json.loads(BASE_FILE.read_text())["fine_tuning"]
+    processor = VerlRecipeTemplateProcessor(staging_cfg=base, platform="sm_jobs")
+    processor.process_recipe(recipe_file_path=recipe_path)
+    _, override_params, _ = processor.get_additional_data(recipe_path)
+    return override_params["global_batch_size"]
+
+
+def test_fixed_global_batch_size():
+    # FIXED_GLOBAL_BATCH_SIZE: the Qwen 3 32B SFT LoRA 32k rung offers batch size 16 only.
+    spec = _global_batch_size("fine-tuning/qwen-0_7_0/verl-sft-qwen-3-32b-p5-48xl-32k-tt-lora")
+    assert spec["enum"] == [16] and spec["default"] == 16
+    # Its 4k sibling keeps every value from its default up.
+    assert len(_global_batch_size("fine-tuning/qwen-0_7_0/verl-sft-qwen-3-32b-g6-48xl-4k-tt-lora")["enum"]) > 1

@@ -7,7 +7,7 @@ Aligns with hyperpod_recipes naming convention:
 import re
 from pathlib import Path
 
-_KNOWN_INSTANCE_FAMILIES = r"(?:p4de|p4d|p5en|p5e|p5|g6e|g6|g5|trn2|trn1|inf2|inf1)"
+_KNOWN_INSTANCE_FAMILIES = r"(?:p6-b200|p4de|p4d|p5en|p5e|p5|g6e|g6|g5|trn2|trn1|inf2|inf1)"
 _INSTANCE_PATTERN = re.compile(rf"[-_]{_KNOWN_INSTANCE_FAMILIES}(?:[-_]\d+){{0,2}}")
 _SEQ_PATTERN = re.compile(r"[-_]seq\d+k?")
 

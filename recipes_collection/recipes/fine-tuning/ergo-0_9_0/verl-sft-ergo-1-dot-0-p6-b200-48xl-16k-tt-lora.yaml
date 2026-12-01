@@ -1,0 +1,278 @@
+display_name: Ergo 1.0 SFT LoRA Fine-Tuning (verl 0.9) (16k)
+instance_types:
+- ml.p6-b200.48xlarge
+run:
+  model_type: verl
+  name: verl-sft-ergo-1-dot-0-lora
+  results_dir: ${base_results_dir}/${.name}
+trainer:
+  devices: 8
+  num_nodes: 4
+training_config:
+  checkpoint:
+    _target_: verl.trainer.config.CheckpointConfig
+    load_contents:
+    - model
+    - optimizer
+    - extra
+    save_contents:
+    - model
+    - optimizer
+    - extra
+    - hf_model
+    save_lora_only: true
+    save_only_adapter_if_lora: true
+  data:
+    apply_chat_template_kwargs:
+      enable_thinking: false
+      tool_schema_format: legacy-v1
+    assistant_eos_token: null
+    balance_dp_token: false
+    custom_cls:
+      name: null
+      path: null
+    enable_thinking_default: false
+    enable_thinking_key: enable_thinking
+    ignore_input_ids_mismatch: false
+    max_length: 16384
+    max_token_len_per_gpu: 16384
+    message_loss_key: null
+    messages_key: messages
+    micro_batch_size_per_gpu: 1
+    num_workers: 0
+    pad_mode: no_padding
+    sampler_seed: 0
+    sampler_shuffle: true
+    split_seed: 42
+    supervision: final_assistant
+    tools_key: tools
+    train_batch_size: 32
+    train_files: null
+    train_max_samples: -1
+    train_val_split_ratio: null
+    truncation: error
+    use_dynamic_bsz: false
+    use_shm: false
+    val_files: null
+    val_max_samples: -1
+  engine:
+    _target_: verl.workers.config.FSDPEngineConfig
+    dtype: bfloat16
+    entropy_checkpointing: false
+    entropy_from_logits_chunk_size: 2048
+    entropy_from_logits_with_chunking: false
+    forward_only: false
+    forward_prefetch: false
+    fsdp_size: -1
+    full_determinism: false
+    model_dtype: bf16
+    offload_policy: false
+    optimizer_offload: false
+    pad_to_length: false
+    pad_to_length_bucket: 1024
+    param_offload: false
+    qat:
+      _target_: verl.workers.config.QATEngineConfig
+      activation_observer: static_minmax
+      enable: false
+      group_size: 16
+      ignore_patterns:
+      - lm_head
+      - embed_tokens
+      - re:.*mlp.gate$
+      mode: w4a16
+      quantization_config_path: null
+    reshard_after_forward: true
+    seed: 17
+    strategy: fsdp2
+    ulysses_sequence_parallel_size: 1
+    use_no_sync_for_gradient_accumulation: false
+    use_orig_params: false
+    use_torch_compile: false
+    wrap_policy:
+      min_num_params: 0
+  mlflow:
+    run_id: ''
+    tracking_uri: ''
+  model:
+    _target_: verl.workers.config.HFModelConfig
+    custom_chat_template: null
+    enable_activation_offload: false
+    enable_gradient_checkpointing: true
+    exclude_modules: null
+    external_lib: verl.workers.engine.fsdp.ergo
+    fused_kernel_options:
+      impl_backend: torch
+    generation_config_path: null
+    hf_config_path: null
+    is_saving_checkpoint_in_lora: false
+    load_tokenizer: true
+    lora:
+      a2a_experimental: false
+      adapter_path: null
+      alpha: 32
+      dropout: 0.0
+      dropout_position: pre
+      dtype: null
+      exclude_modules: []
+      freeze_language_model: true
+      freeze_vision_model: true
+      freeze_vision_projection: true
+      lora_A_init_method: xavier
+      lora_B_init_method: zero
+      merge: false
+      rank: 0
+      target_modules:
+      - linear_qkv
+      - linear_proj
+      - linear_fc1
+      - linear_fc2
+      type: lora
+    lora_adapter_path: null
+    lora_alpha: 64
+    lora_dropout: 0.0
+    lora_rank: 32
+    model_type: ergo_language_model
+    mtp:
+      _target_: verl.workers.config.MtpConfig
+      detach_encoder: false
+      enable: false
+      enable_rollout: false
+      enable_train: false
+      method: mtp
+      mtp_loss_scaling_factor: 0.1
+      num_speculative_tokens: 1
+      speculative_algorithm: EAGLE
+      speculative_eagle_topk: 1
+      speculative_num_draft_tokens: 4
+      speculative_num_steps: 3
+    override_config:
+      attn_implementation: sdpa
+      ergo_experts_per_group: 16
+      ergo_shard_output: true
+    path: Amazon-FMR/Ergo-bf16
+    target_modules:
+    - wqkv
+    - wo
+    - up
+    - down
+    tiled_mlp:
+      enabled: false
+      num_shards: 4
+    tokenizer_path: null
+    trust_remote_code: false
+    use_fused_kernels: false
+    use_liger: false
+    use_remove_padding: false
+    use_shm: false
+  optim:
+    _target_: verl.workers.config.FSDPOptimizerConfig
+    betas:
+    - 0.9
+    - 0.95
+    clip_grad: 1.0
+    lr: 0.0001
+    lr_scheduler_type: cosine
+    lr_warmup_steps: -1
+    lr_warmup_steps_ratio: 0.1
+    min_lr_ratio: 0.0
+    num_cycles: 0.5
+    optimizer: AdamW
+    optimizer_impl: torch.optim
+    override_optimizer_config:
+      foreach: false
+    total_training_steps: -1
+    warmup_style: null
+    weight_decay: 0.0
+    zero_indexed_step: true
+  profiler:
+    _target_: verl.utils.profiler.ProfilerConfig
+    all_ranks: false
+    enable: false
+    ranks: []
+    save_path: outputs/profile
+    tool: torch
+    tool_config:
+      npu:
+        _target_: verl.utils.profiler.config.NPUToolConfig
+        analysis: true
+        contents: []
+        discrete: false
+        level: level0
+        name: npu
+        profile_token_end: null
+        profile_token_start: null
+      nsys:
+        _target_: verl.utils.profiler.config.NsightToolConfig
+        discrete: ${oc.select:recipes.training_config.global_profiler.global_tool_config.nsys.discrete}
+        name: nsight
+      precision_debugger:
+        _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+        config_path: ${oc.select:recipes.training_config.global_profiler.global_tool_config.precision_debugger.config_path,null}
+        name: precision_debugger
+        stages: ${oc.select:recipes.training_config.global_profiler.global_tool_config.precision_debugger.stages,null}
+        steps: null
+      torch:
+        _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+        contents: []
+        discrete: false
+        name: torch
+        profile_token_end: null
+        profile_token_start: null
+        schedule:
+          _target_: verl.utils.profiler.config.TorchProfilerScheduleConfig
+          active: 0
+          repeat: 0
+          skip_first: 0
+          wait: 0
+          warmup: 0
+      torch_memory:
+        _target_: verl.utils.profiler.config.TorchMemoryToolConfig
+        name: torch_memory
+        stack_depth: ${oc.select:recipes.training_config.global_profiler.global_tool_config.torch_memory.stack_depth,32}
+        trace_alloc_max_entries: ${oc.select:recipes.training_config.global_profiler.global_tool_config.torch_memory.trace_alloc_max_entries,100000}
+  trainer:
+    align_model_parallel_timeout: null
+    balance_batch: true
+    dataloader_timeout_seconds: 0
+    default_hdfs_dir: null
+    default_local_dir: /opt/ml/model
+    device: cuda
+    eval_initial: false
+    eval_max_records: null
+    exit_on_failure: null
+    experiment_name: ergo_1_0_sft_fsdp_lora
+    intact_microbatch_balance: 'off'
+    intact_microbatch_max_payload_bytes: 1073741824
+    keep_nccl_async_error_handling: false
+    logger:
+    - console
+    - tensorboard
+    - mlflow
+    max_ckpt_to_keep: 3
+    merge_lora_on_final_save: true
+    n_gpus_per_node: 8
+    nnodes: 4
+    profile_interval:
+    - -1
+    - -1
+    project_name: verl_sft_ergo_1_0
+    report_every: 1
+    require_complete_checkpoint: false
+    restart_breaker: null
+    resume_from_path: null
+    resume_mode: disable
+    resume_strict_identity: false
+    save_final: true
+    save_freq: 10
+    seed: 17
+    stop_after: null
+    test_freq: after_each_epoch
+    total_epochs: 2
+    total_training_steps: null
+    training_mode: from_base
+    val_before_train: false
+  trainer_callbacks:
+  - _target_: metering_callback.MeteringCallback
+    output_path: /opt/ml/metering
+version: 1.0.0

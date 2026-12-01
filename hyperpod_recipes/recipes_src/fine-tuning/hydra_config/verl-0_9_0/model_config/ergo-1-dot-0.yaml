@@ -1,0 +1,17 @@
+# @package recipes
+# Ergo 1.0 model configuration for verl-0.9.0 (FSDP2 engine only).
+training_config:
+  model:
+    # https://huggingface.co/Amazon-FMR/Ergo-bf16; tokenizer_path null takes the tokenizer from model.path.
+    path: Amazon-FMR/Ergo-bf16
+    tokenizer_path: null
+    generation_config_path: null
+    # Minimum image: a verl 0.9 image whose engine ships verl/workers/engine/fsdp/ergo.py (registers ergo_language_model).
+    external_lib: verl.workers.engine.fsdp.ergo
+    model_type: ergo_language_model
+    trust_remote_code: false
+    use_remove_padding: false
+    override_config:
+      attn_implementation: sdpa
+      ergo_experts_per_group: 16
+      ergo_shard_output: true

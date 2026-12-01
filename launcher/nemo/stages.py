@@ -730,7 +730,16 @@ class SMTraining(Training):
             model_type = OmegaConf.select(self.cfg, "recipes.run.model_type")
             match model_type:
                 case "verl":
-                    recipe_template_processor = VerlRecipeTemplateProcessor(self.cfg, platform=self.cfg.cluster_type)
+                    compiler_config_dir = OmegaConf.select(
+                        self.cfg,
+                        "_compiler_recipe_config_dir",
+                        default=None,
+                    )
+                    recipe_template_processor = VerlRecipeTemplateProcessor(
+                        self.cfg,
+                        platform=self.cfg.cluster_type,
+                        recipes_collection_dir=(Path(str(compiler_config_dir)) if compiler_config_dir else None),
+                    )
                 case "llm_finetuning_aws" | "hf":
                     recipe_template_processor = LLMFTRecipeTemplateProcessor(self.cfg, platform=self.cfg.cluster_type)
                 case "hyperpod_checkpointless_nemo":
@@ -1106,6 +1115,13 @@ class SMTraining(Training):
         submission_mode = OmegaConf.select(self.cfg, "cluster.ray_submission_mode")
         if submission_mode:
             values_template.rayCluster.submissionMode = submission_mode
+
+        # Optional RayJob activeDeadlineSeconds (k8s.yaml). In SidecarMode a failed submission (e.g. verl
+        # finding no GPUs because the worker pod is still pulling its image) leaves the RayJob
+        # Initializing with its RayCluster up indefinitely; a deadline makes KubeRay fail it and clean up.
+        active_deadline = OmegaConf.select(self.cfg, "cluster.ray_active_deadline_seconds")
+        if active_deadline:
+            values_template.rayCluster.activeDeadlineSeconds = int(active_deadline)
 
         # Handle instance types separately for job submitter vs head/workers
         # Get the instance type from recipe/config

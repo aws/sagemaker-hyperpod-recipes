@@ -32,6 +32,18 @@
             }
         }
     },
+    "mtrl-qwen-3-dot-8-27b-lora": {
+        "sm_jobs": {
+            "container_image": {
+                "gamma": {
+                    "us-west-2": "839249767557.dkr.ecr.us-west-2.amazonaws.com/mtrl-recipes:rft-trainer-v1.0.0"
+                },
+                "prod": {
+                    "us-west-2": "920498770698.dkr.ecr.us-west-2.amazonaws.com/mtrl-recipes:rft-trainer-v1.0.0"
+                }
+            }
+        }
+    },
     "mtrl": {
         "sm_jobs": {
             "container_image": {

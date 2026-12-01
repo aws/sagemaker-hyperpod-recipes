@@ -1,9 +1,13 @@
+import fcntl
 import json
+import os
 import random
 import string
 import subprocess
+import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from botocore.exceptions import ClientError
@@ -45,8 +49,9 @@ class ServerlessValidationLauncher(BaseLauncher):
             dict(config.serverless_mlflow_mapping) if hasattr(config, "serverless_mlflow_mapping") else {}
         )
 
-        # Track which models have had their Hub content overridden (by run_name)
-        self._hub_content_overridden_models = set()
+        # Track which recipes have had their Hub content overridden. Keyed by recipe rather than
+        # run_name because each recipe only rewrites the hub recipes for its own technique/PEFT.
+        self._hub_content_overridden_recipes = set()
         self._hub_override_lock = threading.Lock()
 
     def _load_model_mapping(self) -> dict:
@@ -215,7 +220,12 @@ class ServerlessValidationLauncher(BaseLauncher):
             )
             return False
 
-        self.logger.info(f"  Overriding {model_name} ({container_key}) with image: {expected_image}")
+        # SageMaker picks the hub recipe by CustomizationTechnique + Peft, so only rewrite those.
+        # Rewriting every recipe lets parallel tests on the same hub model (e.g. an llmft SFT
+        # and a verl RLAIF on gpt-oss-20b) swap each other's images mid-launch.
+        target_selector = self._hub_recipe_selector(recipe_path) if recipe_path else None
+        scope = f"{target_selector[0]}/{target_selector[1]} recipes" if target_selector else "all recipes"
+        self.logger.info(f"  Overriding {model_name} ({container_key}, {scope}) with image: {expected_image}")
 
         # Build model ARN and extract components
         model_arn = self._build_model_arn(model_id)
@@ -223,29 +233,82 @@ class ServerlessValidationLauncher(BaseLauncher):
         hub_name_from_arn = arn_parts[1]
         model_name_from_arn = arn_parts[3]
 
+        with self._hub_content_file_lock(hub_name_from_arn, model_name_from_arn):
+            override_count = self._import_hub_content_with_image(
+                sagemaker_client, hub_name_from_arn, model_name_from_arn, expected_image, target_selector
+            )
+
+        if override_count == 0:
+            self.logger.warning(f"  No {scope} with SmtjImageUri found for {model_name}")
+
+        self.logger.info(f"  ✓ Successfully overrode {model_name} ({override_count} recipes)")
+        return True
+
+    def _hub_recipe_selector(self, recipe_path: str):
+        """Return the (CustomizationTechnique, Peft) a job launched from recipe_path selects, or None."""
+        try:
+            technique = self._extract_customization_technique(recipe_path)
+        except ValueError:
+            return None
+        return technique, get_peft_type_from_filename(recipe_path)
+
+    @contextmanager
+    def _hub_content_file_lock(self, hub_name: str, content_name: str):
+        """Serialize describe -> import of one hub content across processes on this host.
+
+        pytest-xdist workers are separate processes, so _hub_override_lock does not cover them.
+        Without this, two workers can read the same document and the later import drops the
+        other's change.
+        """
+        lock_path = Path(tempfile.gettempdir()) / f"hub-content-{hub_name}-{content_name}.lock"
+        try:
+            fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o666)
+        except OSError as e:
+            self.logger.warning(f"  Could not open hub content lock {lock_path} ({e}); continuing without it")
+            yield
+            return
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    def _import_hub_content_with_image(
+        self, sagemaker_client, hub_name: str, content_name: str, expected_image: str, target_selector=None
+    ) -> int:
+        """Set SmtjImageUri on the matching recipes and import the document as a new version.
+
+        Args:
+            target_selector: (CustomizationTechnique, Peft) to limit the rewrite to; None rewrites
+                every recipe. Hub recipes without a Peft field are full fine-tuning ("FFT").
+
+        Returns:
+            Number of recipes whose SmtjImageUri was set
+        """
         # Get current Hub content
         response = sagemaker_client.describe_hub_content(
-            HubName=hub_name_from_arn, HubContentType="Model", HubContentName=model_name_from_arn
+            HubName=hub_name, HubContentType="Model", HubContentName=content_name
         )
 
         # Parse and update the Hub content document
         hub_doc = json.loads(response.get("HubContentDocument", "{}"))
         recipes = hub_doc.get("RecipeCollection", [])
 
-        # Always set SmtjImageUri to the expected value in all recipes
+        # Always set SmtjImageUri to the expected value in the targeted recipes
         override_count = 0
         for recipe in recipes:
-            if "SmtjImageUri" in recipe:
-                old_image = recipe["SmtjImageUri"]
-                recipe["SmtjImageUri"] = expected_image
-                override_count += 1
-                if old_image != expected_image:
-                    self.logger.info(f"    Changed recipe image: {old_image} -> {expected_image}")
-                else:
-                    self.logger.debug(f"    Recipe image already matches: {expected_image}")
-
-        if override_count == 0:
-            self.logger.warning(f"  No recipes with SmtjImageUri found for {model_name}")
+            if "SmtjImageUri" not in recipe:
+                continue
+            if target_selector and (recipe.get("CustomizationTechnique"), recipe.get("Peft", "FFT")) != target_selector:
+                continue
+            old_image = recipe["SmtjImageUri"]
+            recipe["SmtjImageUri"] = expected_image
+            override_count += 1
+            if old_image != expected_image:
+                self.logger.info(f"    Changed {recipe.get('Name', 'recipe')} image: {old_image} -> {expected_image}")
+            else:
+                self.logger.debug(f"    Recipe image already matches: {expected_image}")
 
         # Update the Hub content document
         hub_doc["RecipeCollection"] = recipes
@@ -259,9 +322,9 @@ class ServerlessValidationLauncher(BaseLauncher):
 
         # Prepare import parameters
         import_params = {
-            "HubName": hub_name_from_arn,
+            "HubName": hub_name,
             "HubContentType": "Model",
-            "HubContentName": model_name_from_arn,
+            "HubContentName": content_name,
             "HubContentDocument": json.dumps(hub_doc),
             "DocumentSchemaVersion": "2.4.0",
         }
@@ -291,8 +354,7 @@ class ServerlessValidationLauncher(BaseLauncher):
                 else:
                     raise
 
-        self.logger.info(f"  ✓ Successfully overrode {model_name} ({override_count} recipes)")
-        return True
+        return override_count
 
     def _get_expected_image(self, container_key: str) -> str:
         """
@@ -634,12 +696,12 @@ class ServerlessValidationLauncher(BaseLauncher):
             technique = self._extract_customization_technique(recipe)
             run_name = self._extract_run_name_from_recipe(recipe)
 
-            # Override Hub content for this model if not already done
+            # Override Hub content for this recipe if not already done
             with self._hub_override_lock:
-                if run_name not in self._hub_content_overridden_models:
+                if recipe not in self._hub_content_overridden_recipes:
                     self.logger.info(f"Overriding Hub content for run.name '{run_name}' (recipe: {recipe})")
                     self._override_hub_content(recipe=recipe)
-                    self._hub_content_overridden_models.add(run_name)
+                    self._hub_content_overridden_recipes.add(recipe)
 
             # Get model ARN using run.name
             if run_name not in self.model_mapping:

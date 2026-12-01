@@ -5,6 +5,8 @@ import subprocess
 import time
 from datetime import datetime, timedelta, timezone
 
+from botocore.config import Config
+
 from scripts.validations.validation_launchers.launcher_utils import (
     execute_pysdk_finetune,
 )
@@ -17,6 +19,13 @@ except ImportError:
     logging.warning(
         "Sagemaker module not found. Sagemaker-specific features will not be available. Please install sagemaker"
     )
+
+
+# The validation account is shared with other pipelines and people, and the launcher's
+# ListTrainingJobs / DescribeTrainingJob / log calls get throttled (2026-11-17: a p4d SFT case failed
+# with "ThrottlingException ... ListTrainingJobs (reached max retries: 4)"). Back off and retry longer
+# (max_attempts counts retries: 10 retries, 11 attempts).
+_AWS_CLIENT_CONFIG = Config(retries={"mode": "adaptive", "max_attempts": 10})
 
 
 class SageMakerJobsValidationLauncher(BaseLauncher):
@@ -36,11 +45,14 @@ class SageMakerJobsValidationLauncher(BaseLauncher):
             # PYSDK_FINETUNE calls PySDK trainers directly (no subprocess needed)
             self.sagemaker_session = None
             self.sagemaker_client = None
-            self.logs_client = self.boto_session.client("logs")
+            self.logs_client = self.boto_session.client("logs", config=_AWS_CLIENT_CONFIG)
         else:
-            self.sagemaker_session = sagemaker.Session(boto_session=self.boto_session)
-            self.sagemaker_client = self.boto_session.client("sagemaker")
-            self.logs_client = self.boto_session.client("logs")
+            self.sagemaker_client = self.boto_session.client("sagemaker", config=_AWS_CLIENT_CONFIG)
+            # Share the client so the session's DescribeTrainingJob polling gets the same retries
+            self.sagemaker_session = sagemaker.Session(
+                boto_session=self.boto_session, sagemaker_client=self.sagemaker_client
+            )
+            self.logs_client = self.boto_session.client("logs", config=_AWS_CLIENT_CONFIG)
 
     def _refresh_session_if_needed(self):
         """Refresh credentials and rebuild sagemaker session/client if expiring soon."""
@@ -51,9 +63,11 @@ class SageMakerJobsValidationLauncher(BaseLauncher):
         if (self._credentials_expiry - now) < timedelta(minutes=self.REFRESH_THRESHOLD_MINUTES):
             self._refresh_credentials_if_needed()
             if self.config.platform != "PYSDK_FINETUNE":
-                self.sagemaker_session = sagemaker.Session(boto_session=self.boto_session)
-                self.sagemaker_client = self.boto_session.client("sagemaker")
-                self.logs_client = self.boto_session.client("logs")
+                self.sagemaker_client = self.boto_session.client("sagemaker", config=_AWS_CLIENT_CONFIG)
+                self.sagemaker_session = sagemaker.Session(
+                    boto_session=self.boto_session, sagemaker_client=self.sagemaker_client
+                )
+                self.logs_client = self.boto_session.client("logs", config=_AWS_CLIENT_CONFIG)
 
     def launch_job(self, recipe) -> bool:
         """Launch a single job and return True if successful, False otherwise"""

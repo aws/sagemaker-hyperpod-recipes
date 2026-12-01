@@ -7,7 +7,7 @@
     "Type": "Evaluation",
     "EvaluationType": "MTRLEvaluation",
     "Versions": [
-      "1.0.17"
+      "1.0.18"
     ]
   },
   "recipe_override_parameters": {
@@ -178,7 +178,7 @@
       }
     }
   },
-  "training_recipe.yaml": "batch:\n  eval_batch_size: null\n  eval_group_size: '{{eval_group_size}}'\n  eval_random_sample: false\ndisplay_name: MTRL Evaluation\neval_metrics_config:\n  pass_k_values: '{{pass_k_values}}'\n  success_threshold: '{{success_threshold}}'\neval_sampling_params:\n  max_tokens: '{{sampling_max_tokens}}'\n  temperature: '{{temperature}}'\n  top_p: '{{sampling_top_p}}'\nmodel:\n  model_name: '{{model_name}}'\nrecipe_version: 1.0.17\nrollout:\n  max_concurrency: '{{rollout_max_concurrency}}'\n  max_retries: '{{rollout_max_retries}}'\n  rollout_tps: 5\n  timeout: '{{rollout_timeout}}'\nrun:\n  base_model_name: '{{base_model_name}}'\n  model_type: mtrl\n  name: '{{name}}'\n",
+  "training_recipe.yaml": "batch:\n  eval_batch_size: null\n  eval_group_size: '{{eval_group_size}}'\n  eval_random_sample: false\ndisplay_name: MTRL Evaluation\neval_metrics_config:\n  pass_k_values: '{{pass_k_values}}'\n  success_threshold: '{{success_threshold}}'\neval_sampling_params:\n  max_tokens: '{{sampling_max_tokens}}'\n  temperature: '{{temperature}}'\n  top_p: '{{sampling_top_p}}'\nmodel:\n  model_name: '{{model_name}}'\nrecipe_version: 1.0.18\nrollout:\n  max_concurrency: '{{rollout_max_concurrency}}'\n  max_retries: '{{rollout_max_retries}}'\n  rollout_tps: 5\n  timeout: '{{rollout_timeout}}'\nrun:\n  base_model_name: '{{base_model_name}}'\n  model_type: mtrl\n  name: '{{name}}'\n",
   "training_recipe.json": {
     "recipes": {
       "batch": {
@@ -206,7 +206,7 @@
       "model": {
         "model_name": ""
       },
-      "recipe_version": "1.0.17",
+      "recipe_version": "1.0.18",
       "rollout": {
         "max_concurrency": 96,
         "max_retries": 3,

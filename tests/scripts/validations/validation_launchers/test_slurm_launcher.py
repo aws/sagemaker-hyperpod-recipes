@@ -265,3 +265,33 @@ Submitted job's logfile path /path/to/log.txt"""
         assert result["job_id"] == "809"
         assert result["log_file_path"] == "/path/to/log.txt"
         assert result["output_folder_path"] == "/path/to/submission.sh"
+
+
+class TestSlurmValidationLauncherMonitorJobEndStates:
+    """_monitor_job stops at a final state that is not COMPLETED/FAILED instead of polling forever"""
+
+    JOB = {"job_id": "216", "log_file_path": "/fsx/log.out", "output_folder_path": "/fsx/run/submission.sh"}
+
+    @pytest.mark.parametrize("final_state", ["DEADLINE", "TIMEOUT", "CANCELLED by 0", "OUT_OF_MEMORY", "BOOT_FAIL"])
+    @patch("scripts.validations.validation_launchers.base_launcher.boto3")
+    @patch("scripts.validations.validation_launchers.slurm_launcher.SlurmClient")
+    def test_final_state_ends_monitoring_as_failed(
+        self, mock_slurm_client, mock_boto3, mock_job_recorder, mock_config_remote, final_state
+    ):
+        from scripts.validations.validation_launchers.slurm_launcher import (
+            SlurmValidationLauncher,
+        )
+
+        launcher = SlurmValidationLauncher(mock_job_recorder, mock_config_remote)
+        # Pending, then removed by Slurm (e.g. --deadline passed); without the check this polls forever.
+        launcher._get_job_state = Mock(side_effect=["PENDING", final_state] + ["PENDING"] * 5)
+        launcher._collect_job_logs = Mock()
+        launcher._cancel_job = Mock()
+        launcher._cleanup_job_folder = Mock()
+
+        assert launcher._monitor_job("recipe.yaml", self.JOB, poll_sec=0) is False
+
+        assert launcher._get_job_state.call_count == 2
+        launcher._collect_job_logs.assert_not_called()
+        launcher._cancel_job.assert_called_once_with("216")
+        assert mock_job_recorder.update_job.call_args[1]["status"] == "Failed"

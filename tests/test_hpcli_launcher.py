@@ -1,5 +1,6 @@
 """Unit tests for HpCliValidationLauncher and HpCliRecipeJobBuilder."""
 
+import json
 import os
 import subprocess
 import sys
@@ -15,6 +16,8 @@ from scripts.validations.validation_launchers.hpcli_launcher import (
     CLIResult,
     HpCliRecipeJobBuilder,
     HpCliValidationLauncher,
+    add_configmap_namespace,
+    add_kueue_labels,
     run_hyp_command,
 )
 
@@ -516,7 +519,10 @@ def _make_launcher():
         launcher._namespace = config.hpcli_config.namespace
         launcher.boto_session = MagicMock()
         launcher.aws_env = os.environ.copy()
+        launcher._assume_role_arn = None  # set by BaseLauncher.__init__; no role -> refresh is a no-op
+        launcher._credentials_expiry = None
         launcher._hub_overridden = False
+        launcher._hub_overridden_techniques = set()
         launcher._hub_override_lock = MagicMock()
     return launcher
 
@@ -617,6 +623,49 @@ class TestLauncherHubOverride:
         call_kwargs = mock_sm.import_hub_content.call_args[1]
         assert launcher.hpcli_config.expected_container_image in call_kwargs["HubContentDocument"]
 
+    def test_override_only_touches_the_job_technique(self):
+        launcher = _make_launcher()
+        mock_sm = MagicMock()
+        launcher.boto_session.client.return_value = mock_sm
+        mock_sm.describe_hub_content.return_value = {
+            "HubContentDocument": json.dumps(
+                {
+                    "RecipeCollection": [
+                        {"Name": "sft", "CustomizationTechnique": "SFT", "SmtjImageUri": "llmft:v1"},
+                        {"Name": "rlaif", "CustomizationTechnique": "RLAIF", "SmtjImageUri": "verl:v1"},
+                    ]
+                }
+            )
+        }
+
+        launcher._override_hub_container_image("SFT")
+
+        doc = json.loads(mock_sm.import_hub_content.call_args[1]["HubContentDocument"])
+        images = {r["Name"]: r["SmtjImageUri"] for r in doc["RecipeCollection"]}
+        assert images == {"sft": launcher.hpcli_config.expected_container_image, "rlaif": "verl:v1"}
+
+    def test_ensure_overrides_once_per_technique(self):
+        launcher = _make_launcher()
+        launcher._override_hub_container_image = MagicMock()
+        for technique in ["SFT", "SFT", "DPO", "SFT"]:
+            launcher._ensure_hub_overridden(technique)
+        assert [c.args for c in launcher._override_hub_container_image.call_args_list] == [("SFT",), ("DPO",)]
+
+    def test_ensure_skips_when_hub_overridden_flag_set(self):
+        launcher = _make_launcher()
+        launcher._hub_overridden = True
+        launcher._override_hub_container_image = MagicMock()
+        launcher._ensure_hub_overridden("SFT")
+        launcher._override_hub_container_image.assert_not_called()
+
+    @patch("scripts.validations.validation_launchers.hpcli_launcher.run_hyp_command")
+    def test_launch_job_overrides_for_the_recipe_technique(self, mock_cmd):
+        mock_cmd.return_value = CLIResult([], 1, "", "init error")
+        launcher = _make_launcher()
+        launcher._ensure_hub_overridden = MagicMock()
+        launcher.launch_job("fine-tuning/llama/llmft_llama_dpo.yaml")
+        launcher._ensure_hub_overridden.assert_called_once_with("DPO")
+
 
 class TestLauncherLaunchJob:
     """Test the full launch_job pipeline (all steps mocked)."""
@@ -667,3 +716,270 @@ class TestLauncherLaunchJob:
 
         result = launcher.launch_job("recipe.yaml")
         assert result is False
+
+
+# =============================================================================
+# Kueue labels
+# =============================================================================
+
+# Trimmed shape of the hub recipe K8s template `hyp init hyp-recipe-job` writes to k8s.jinja.
+RECIPE_K8S_TEMPLATE = """---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: training-config-{{name}}
+data:
+  config.yaml: |-
+      run:
+        name: '{{name}}'
+---
+apiVersion: sagemaker.amazonaws.com/v1
+kind: HyperPodPyTorchJob
+metadata:
+  name: {{name}}
+  namespace: {{namespace}}
+  labels:
+    app: {{name}}
+spec:
+  replicaSpecs:
+    - name: '1-nodes'
+      replicas: 1
+      template:
+        spec:
+          containers:
+          - name: pytorch
+            env:
+              - name: NODES
+                value: "1"
+              - name: JOB_NAME
+                value: "example-name-5fsh3"
+              - name: SCRIPT_PATH
+                value: "/app/src/train_hp.py"
+"""
+
+QUEUE = "hyperpod-ns-default-localqueue"
+PRIORITY = "medium-priority"
+
+
+def _render_job(template: str):
+    """Fill the placeholders like `hyp create` and return (configmap, job)."""
+    import yaml
+
+    docs = [d for d in yaml.safe_load_all(template.replace("{{name}}", "job-1").replace("{{namespace}}", "ns")) if d]
+    return docs[0], docs[1]
+
+
+class TestAddKueueLabels:
+    def test_labels_job_and_pods_and_drops_job_name(self):
+        configmap, job = _render_job(add_kueue_labels(RECIPE_K8S_TEMPLATE, QUEUE, PRIORITY))
+        expected = {"kueue.x-k8s.io/queue-name": QUEUE, "kueue.x-k8s.io/priority-class": PRIORITY}
+
+        assert job["metadata"]["labels"] == {"app": "job-1", **expected}
+        pod = job["spec"]["replicaSpecs"][0]["template"]
+        assert pod["metadata"]["labels"] == expected
+        assert [e["name"] for e in pod["spec"]["containers"][0]["env"]] == ["NODES", "SCRIPT_PATH"]
+        assert "labels" not in configmap["metadata"]
+
+    def test_priority_only_keeps_job_name(self):
+        _, job = _render_job(add_kueue_labels(RECIPE_K8S_TEMPLATE, None, PRIORITY))
+        assert job["metadata"]["labels"] == {"app": "job-1", "kueue.x-k8s.io/priority-class": PRIORITY}
+        env = job["spec"]["replicaSpecs"][0]["template"]["spec"]["containers"][0]["env"]
+        assert "JOB_NAME" in [e["name"] for e in env]
+
+    def test_unchanged_without_values_or_job_or_when_already_labeled(self):
+        assert add_kueue_labels(RECIPE_K8S_TEMPLATE, None, None) == RECIPE_K8S_TEMPLATE
+        other = RECIPE_K8S_TEMPLATE.replace("kind: HyperPodPyTorchJob", "kind: PyTorchJob")
+        assert add_kueue_labels(other, QUEUE, PRIORITY) == other
+        once = add_kueue_labels(RECIPE_K8S_TEMPLATE, QUEUE, PRIORITY)
+        assert add_kueue_labels(once, QUEUE, PRIORITY) == once
+
+
+class TestBuilderKueue:
+    @patch("scripts.validations.validation_launchers.hpcli_launcher.run_hyp_command")
+    def test_init_patches_k8s_jinja(self, mock_cmd):
+        def fake_init(args, **kwargs):
+            os.makedirs(args[2], exist_ok=True)
+            with open(os.path.join(args[2], "k8s.jinja"), "w") as f:
+                f.write(RECIPE_K8S_TEMPLATE)
+            return CLIResult(args, 0, "", "")
+
+        mock_cmd.side_effect = fake_init
+        b = (
+            HpCliRecipeJobBuilder()
+            .with_model("m")
+            .with_technique("SFT")
+            .with_instance_type("ml.p5.48xlarge")
+            .with_kueue(QUEUE, PRIORITY)
+        )
+        b.init()
+        with open(os.path.join(b.job_dir, "k8s.jinja")) as f:
+            _, job = _render_job(f.read())
+        assert job["metadata"]["labels"]["kueue.x-k8s.io/queue-name"] == QUEUE
+        b.cleanup()
+
+    def test_noop_without_kueue_config(self, tmp_path):
+        (tmp_path / "k8s.jinja").write_text(RECIPE_K8S_TEMPLATE)
+        b = HpCliRecipeJobBuilder()
+        b._job_dir = str(tmp_path)
+        assert b.patch_kueue_labels() is False
+        assert (tmp_path / "k8s.jinja").read_text() == RECIPE_K8S_TEMPLATE
+
+    def test_build_job_passes_hpcli_config_kueue_values(self):
+        launcher = _make_launcher()
+        launcher.hpcli_config = OmegaConf.create(
+            {**OmegaConf.to_container(launcher.hpcli_config), "queue_name": QUEUE, "priority_class": PRIORITY}
+        )
+        builder = launcher._build_job("recipe.yaml")
+        assert (builder._queue_name, builder._priority_class) == (QUEUE, PRIORITY)
+
+
+class TestAddConfigmapNamespace:
+    """The ConfigMap must land in the job's namespace; `hyp create` puts namespace-less docs in `default`."""
+
+    def test_configmap_gets_the_job_namespace(self):
+        configmap, job = _render_job(add_configmap_namespace(RECIPE_K8S_TEMPLATE))
+        assert configmap["metadata"] == {"name": "training-config-job-1", "namespace": "ns"}
+        assert job["metadata"]["namespace"] == "ns"
+
+    def test_only_the_configmap_changes_and_patch_is_idempotent(self):
+        patched = add_configmap_namespace(RECIPE_K8S_TEMPLATE)
+        assert patched.count("namespace: {{namespace}}") == 2
+        assert add_configmap_namespace(patched) == patched
+        assert (
+            patched.replace(
+                "metadata:\n  namespace: {{namespace}}\n  name: training-config",
+                "metadata:\n  name: training-config",
+                1,
+            )
+            == RECIPE_K8S_TEMPLATE
+        )
+
+    def test_existing_configmap_namespace_is_kept(self):
+        template = RECIPE_K8S_TEMPLATE.replace(
+            "  name: training-config-{{name}}\n", "  name: training-config-{{name}}\n  namespace: other\n"
+        )
+        assert add_configmap_namespace(template) == template
+
+    @patch("scripts.validations.validation_launchers.hpcli_launcher.run_hyp_command")
+    def test_init_patches_k8s_jinja(self, mock_cmd):
+        def fake_init(args, **kwargs):
+            os.makedirs(args[2], exist_ok=True)
+            Path(args[2], "k8s.jinja").write_text(RECIPE_K8S_TEMPLATE)
+            return CLIResult(args, 0, "", "")
+
+        mock_cmd.side_effect = fake_init
+        b = HpCliRecipeJobBuilder().with_model("m").with_technique("SFT").with_instance_type("ml.p5.48xlarge")
+        b.init()
+        with open(os.path.join(b.job_dir, "k8s.jinja")) as f:
+            configmap, _ = _render_job(f.read())
+        assert configmap["metadata"]["namespace"] == "ns"
+        b.cleanup()
+
+
+# The hub's K8s template pins the released image; the job must run the candidate instead.
+PROD_IMAGE = "920498770698.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes:llmft-v1.0.0"
+CANDIDATE_IMAGE = "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes:llmft-v1.0.0"
+RECIPE_K8S_TEMPLATE_WITH_IMAGE = RECIPE_K8S_TEMPLATE.replace(
+    "          - name: pytorch\n", f"          - name: pytorch\n            image: {PROD_IMAGE}\n", 1
+)
+
+
+class TestBuilderExpectedImage:
+    """2026-11-17: HP CLI jobs ran the prod image because the hub template could not be rewritten."""
+
+    @staticmethod
+    def _init(builder, mock_cmd):
+        def fake_init(args, **kwargs):
+            os.makedirs(args[2], exist_ok=True)
+            Path(args[2], "k8s.jinja").write_text(RECIPE_K8S_TEMPLATE_WITH_IMAGE)
+            return CLIResult(args, 0, "", "")
+
+        mock_cmd.side_effect = fake_init
+        builder.with_model("m").with_technique("SFT").with_instance_type("ml.p5.48xlarge").init()
+        try:
+            return Path(builder.job_dir, "k8s.jinja").read_text()
+        finally:
+            builder.cleanup()
+
+    @patch("scripts.validations.validation_launchers.hpcli_launcher.run_hyp_command")
+    def test_init_writes_the_expected_image(self, mock_cmd):
+        content = self._init(HpCliRecipeJobBuilder().with_expected_image(CANDIDATE_IMAGE), mock_cmd)
+        _, job = _render_job(content)
+        container = job["spec"]["replicaSpecs"][0]["template"]["spec"]["containers"][0]
+        assert container["image"] == CANDIDATE_IMAGE
+        assert PROD_IMAGE not in content
+
+    @patch("scripts.validations.validation_launchers.hpcli_launcher.run_hyp_command")
+    def test_init_keeps_the_template_image_without_one(self, mock_cmd):
+        for builder in (HpCliRecipeJobBuilder(), HpCliRecipeJobBuilder().with_expected_image("")):
+            assert f"image: {PROD_IMAGE}" in self._init(builder, mock_cmd)
+
+    def test_build_job_passes_expected_container_image(self):
+        launcher = _make_launcher()
+        builder = launcher._build_job("recipe.yaml")
+        assert builder._expected_image == launcher.hpcli_config.expected_container_image
+
+
+class TestLauncherRefreshesCredentials:
+    """Long waits must refresh the assumed-role session, or describe/delete fail with ExpiredToken."""
+
+    def test_monitor_refreshes_before_each_describe(self):
+        launcher = _make_launcher()
+        calls = []
+        launcher._refresh_credentials_if_needed = MagicMock(side_effect=lambda: calls.append("refresh"))
+        builder = MagicMock(job_name="j")
+        results = [CLIResult(["hyp"], 0, "Status: Running", ""), CLIResult(["hyp"], 0, "Status: Completed", "")]
+
+        def describe():
+            calls.append("describe")
+            return results.pop(0)
+
+        builder.describe.side_effect = describe
+
+        with patch("scripts.validations.validation_launchers.hpcli_launcher.time.sleep"):
+            assert launcher._monitor_job("recipe.yaml", builder, timeout=3600, poll_interval=0) is True
+        assert calls == ["refresh", "describe", "refresh", "describe"]
+
+    def test_monitor_keeps_polling_when_a_refresh_fails(self):
+        """A transient STS error during the refresh must not fail (and delete) a healthy job."""
+        launcher = _make_launcher()
+        launcher._refresh_credentials_if_needed = MagicMock(side_effect=[RuntimeError("Throttling"), None])
+        builder = MagicMock(job_name="j")
+        builder.describe.side_effect = [
+            CLIResult(["hyp"], 0, "Status: Running", ""),
+            CLIResult(["hyp"], 0, "Status: Completed", ""),
+        ]
+
+        with patch("scripts.validations.validation_launchers.hpcli_launcher.time.sleep"):
+            assert launcher._monitor_job("recipe.yaml", builder, timeout=3600, poll_interval=0) is True
+        assert builder.describe.call_count == 2
+        launcher.job_recorder.update_job.assert_called_once_with(
+            input_filename="recipe.yaml", status="Complete", output_log="Job j completed successfully"
+        )
+
+    def test_launch_job_refreshes_before_cleanup_even_after_a_timeout(self):
+        launcher = _make_launcher()
+        calls = []
+        launcher._refresh_credentials_if_needed = MagicMock(side_effect=lambda: calls.append("refresh"))
+        builder = MagicMock(job_name="j")
+        for step in HpCliValidationLauncher._PIPELINE_STEPS:
+            getattr(builder, step).return_value = CLIResult(["hyp"], 0, "", "")
+        builder.cleanup.side_effect = lambda: calls.append("cleanup")
+
+        with patch.object(launcher, "_ensure_hub_overridden"), patch.object(
+            launcher, "_build_job", return_value=builder
+        ), patch.object(launcher, "_monitor_job", side_effect=lambda *a, **k: calls.append("monitor") or False):
+            assert launcher.launch_job("recipe.yaml") is False
+        assert calls == ["monitor", "refresh", "cleanup"]
+
+    def test_cleanup_still_runs_if_refresh_fails(self):
+        launcher = _make_launcher()
+        launcher._refresh_credentials_if_needed = MagicMock(side_effect=RuntimeError("sts down"))
+        builder = MagicMock(job_name="j")
+        builder.init.return_value = CLIResult(["hyp"], 1, "", "boom")
+
+        with patch.object(launcher, "_ensure_hub_overridden"), patch.object(
+            launcher, "_build_job", return_value=builder
+        ):
+            assert launcher.launch_job("recipe.yaml") is False
+        builder.cleanup.assert_called_once()

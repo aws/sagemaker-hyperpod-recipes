@@ -766,10 +766,15 @@ def _add_fsx_run_info(cfg, run_info):
                 # Update local_model_name_or_path with FSx path
                 run_info["local_model_name_or_path"] = os.path.join(model_parent_folder, run_info["hf_model_name"])
 
-    # Use convergence dataset mapping if convergence mode is enabled
+    # Use convergence dataset mapping if convergence mode is enabled. A recipe type may name its own
+    # mapping (recipe_type_config.<type>.convergence_mapping); otherwise its recipe structure's is used.
     is_convergence = getattr(cfg, "is_convergence", False)
     if is_convergence:
-        convergence_recipe_type = f"{recipe_structure}_convergence"
+        type_config = cfg.recipe_type_config[recipe_type]
+        named_mapping = type_config.get("convergence_mapping")
+        if named_mapping and named_mapping not in cfg.get("recipe_dataset_mapping", {}):
+            raise ValueError(f"convergence_mapping '{named_mapping}' is not in recipe_dataset_mapping")
+        convergence_recipe_type = named_mapping or f"{recipe_structure}_convergence"
         if hasattr(cfg, "recipe_dataset_mapping") and convergence_recipe_type in cfg.recipe_dataset_mapping:
             recipe_type = convergence_recipe_type
             logging.info(f"Convergence mode (FSx): using dataset mapping '{recipe_type}'")
@@ -847,6 +852,15 @@ def _apply_fsx_overrides(cfg, launch_command, structure_config, run_info):
             )
 
 
+def _s3_basename(uri):
+    """File name of an S3 object URI: s3://bucket/a/b.parquet -> b.parquet.
+
+    A prefix (no extension in its last segment) returns "", so the path is the channel directory.
+    """
+    name = (uri or "").rsplit("/", 1)[-1]
+    return name if "." in name else ""
+
+
 def _apply_s3_overrides(launch_command, structure_config, run_info):
     """
     Apply S3-specific overrides to the launch command (original behavior).
@@ -855,7 +869,15 @@ def _apply_s3_overrides(launch_command, structure_config, run_info):
         # Prepare variables for substitution
         model_name = run_info["hf_model_name"].split("/")[1]
         model_s3_path = run_info["local_model_name_or_path"]
-        substitution_vars = {**run_info, "model_name": model_name, "model_s3_path": model_s3_path}
+        substitution_vars = {
+            **run_info,
+            "model_name": model_name,
+            "model_s3_path": model_s3_path,
+            # File names of the dataset S3 objects, for recipes that need the path of the file inside
+            # its input channel (/opt/ml/input/data/<channel>/<file>) rather than the channel directory.
+            "train_data_file": _s3_basename(run_info.get("train_data_dir", "")),
+            "val_data_file": _s3_basename(run_info.get("val_data_dir", "")),
+        }
 
         # Collect inputs.s3 entries to pass as a single dict (avoids Hydra key parsing issues)
         s3_inputs = {}

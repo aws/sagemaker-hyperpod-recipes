@@ -35,7 +35,7 @@ MAX_TOTAL_EPOCHS = 10
 # Deliberately NOT anchored on the tuning suffix: a new tuning (say `-tt-qlora`) must fail
 # these checks rather than silently fall out of the collection and go unchecked.
 LADDER_STEM_RE = re.compile(r"^verl-(?:sft|dpo)-.*-(\d+)k-tt-")
-LADDER_INSTANCE_SEG_RE = re.compile(r"-(?:g5|g6|g6e|p4d|p4de|p5|p5e|p5en)-(\d+)xl-")
+LADDER_INSTANCE_SEG_RE = re.compile(r"-(?:g5|g6|g6e|p4d|p4de|p5|p5e|p5en|p6-b200)-(\d+)xl-")
 # The `(Nk)` suffix every rung's display_name carries — the customer-visible length.
 DISPLAY_NAME_LABEL_RE = re.compile(r"\((\d+)k\)\s*$")
 TOKENS_PER_LABEL_STEP = 1024
@@ -269,6 +269,75 @@ def test_merge_lora_on_final_save_true(recipe_path):
         f"merge_lora_on_final_save must be true for LoRA recipes, "
         f"got {merge_lora!r} in {recipe_path.relative_to(ROOT_DIR)}"
     )
+
+
+GEMMA4_0_9_0_LORA_RECIPE_FILES = [f for f in VERL_LORA_RECIPE_FILES if f.parent.name == "gemma4-0_9_0"]
+
+
+@pytest.mark.parametrize("recipe_path", GEMMA4_0_9_0_LORA_RECIPE_FILES, ids=_get_recipe_id)
+def test_gemma4_0_9_0_lora_type_and_recompute_method(recipe_path):
+    """
+    Gemma 4 LoRA on the verl 0.9 Megatron engine needs two settings that only a GPU run would miss.
+
+    The fused `lora` type breaks the HF adapter export on Gemma 4's global attention layers, so the
+    type must be `canonical_lora`. With a frozen base, Gemma 4 layer recompute needs a decoder input
+    that requires grad, which Megatron-Bridge provides only when `recompute_method` is set; the test
+    pins `uniform`, the value the GPU checks ran with.
+    """
+    with open(recipe_path, "r") as f:
+        config = yaml.safe_load(f)["training_config"]
+
+    lora_type = config["model"]["lora"].get("type")
+    recompute_method = config["engine"]["override_transformer_config"].get("recompute_method")
+    where = recipe_path.relative_to(ROOT_DIR)
+    assert lora_type == "canonical_lora", f"model.lora.type must be canonical_lora, got {lora_type!r} in {where}"
+    assert recompute_method == "uniform", f"recompute_method must be uniform, got {recompute_method!r} in {where}"
+
+
+# Gemma 4 12B global (full) attention layers: every 6th of 48 (`layer_types` in the HF config).
+GEMMA4_12B_GLOBAL_LAYERS = {5, 11, 17, 23, 29, 35, 41, 47}
+
+
+def _canonical_lora_qkv_layers(target_modules, num_layers=48):
+    """Layers whose linear_qkv gets each of q/k/v, matched the way Megatron-Bridge CanonicalLoRA does.
+
+    CanonicalLoRA maps a `...linear_q`/`_k`/`_v` target to `...linear_qkv`, then matches it against the module
+    name exactly or against the full name as `^` + target with `*` -> `(.*)` + `$` (peft/utils.py wildcard_match).
+    """
+    layers = {}
+    for proj in ("q", "k", "v"):
+        patterns = [t[: -len(f"linear_{proj}")] + "linear_qkv" for t in target_modules if t.endswith(f"linear_{proj}")]
+        layers[proj] = {
+            i
+            for i in range(num_layers)
+            for p in patterns
+            if p == "linear_qkv"
+            or re.match(
+                "^" + p.replace("*", "(.*)") + "$", f"language_model.decoder.layers.{i}.self_attention.linear_qkv"
+            )
+        }
+    return layers
+
+
+@pytest.mark.parametrize("recipe_path", GEMMA4_0_9_0_LORA_RECIPE_FILES, ids=_get_recipe_id)
+def test_gemma4_0_9_0_lora_qkv_skips_global_layers(recipe_path):
+    """
+    canonical_lora's q/k/v adapter wrapper (Megatron-Bridge LoRALinearSplitQKV) adds the adapter outputs in the
+    wrong place on layers with fewer KV heads than TP, so on Gemma 4's global layers (one KV head) training
+    applies them differently from the HF adapter export. The recipe must target q/k/v on the sliding layers
+    only, and keep LoRA on the other projections of every layer.
+    """
+    with open(recipe_path, "r") as f:
+        targets = yaml.safe_load(f)["training_config"]["model"]["lora"]["target_modules"]
+
+    sliding = set(range(48)) - GEMMA4_12B_GLOBAL_LAYERS
+    missing = {"linear_proj", "linear_fc1_up", "linear_fc1_gate", "linear_fc2"} - set(targets)
+    assert not missing, f"LoRA targets {sorted(missing)} missing in {recipe_path.relative_to(ROOT_DIR)}"
+    for proj, layers in _canonical_lora_qkv_layers(targets).items():
+        assert layers == sliding, (
+            f"linear_{proj} LoRA must cover exactly the 40 sliding layers; extra {sorted(layers - sliding)}, "
+            f"missing {sorted(sliding - layers)} in {recipe_path.relative_to(ROOT_DIR)}"
+        )
 
 
 MINISTRAL3_GRPO_LORA_RECIPE_FILES = [

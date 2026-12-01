@@ -17,7 +17,7 @@
 # (launchers.py) and the sm_jobs template processor
 # (recipe_templatization/evaluation/evaluation_recipe_template_processor.py).
 # Bump this when releasing an eval recipe change.
-EVAL_RECIPE_VERSION = "2.0.3"
+EVAL_RECIPE_VERSION = "2.0.4"
 
 # Evaluation container constants
 EVAL_CONTAINER_IMAGE = "{account_id}.dkr.ecr.{region}.amazonaws.com/smdistributed-modelparallel:2.4.1-gpu-py311-cu121"
