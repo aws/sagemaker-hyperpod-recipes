@@ -64,13 +64,14 @@ Repository = "https://github.com/aws/sagemaker-hyperpod-recipes"
 allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
-packages = ["launcher", "utils"]
+packages = ["launcher", "utils", "hyperpod_recipes"]
 # Editable installs only: makes the repo root importable so scripts/ and tests/
 # can import scripts, hyperpod_recipes, etc. Does not affect the built wheel.
 dev-mode-dirs = ["."]
 
 [tool.hatch.build.targets.wheel.force-include]
 "launcher/nemo/nemo_framework_launcher/launcher_scripts/nemo_launcher" = "nemo_launcher"
+"template" = "template"
 
 [tool.pytest.ini_options]
 minversion = 7.0

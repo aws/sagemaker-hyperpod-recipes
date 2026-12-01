@@ -21,7 +21,7 @@
     "SequenceLength": "16K",
     "Model_ID": "nova-textgeneration-micro",
     "Versions": [
-      "1.2.1"
+      "1.2.2"
     ],
     "OutputConfig": {
       "SageMakerInferenceRecipeName": "default"
@@ -313,7 +313,8 @@
       "category": "system",
       "visibility_tier": "tertiary",
       "display_name": "Instance type",
-      "hint": "Select instance type"
+      "hint": "Select instance type",
+      "control_type": "dropdown"
     }
   },
   "regional_parameters": {

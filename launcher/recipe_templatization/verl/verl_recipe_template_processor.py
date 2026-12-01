@@ -3,6 +3,7 @@ import copy
 import json
 import logging
 from collections import OrderedDict
+from pathlib import Path
 from typing import Optional
 
 from omegaconf import OmegaConf
@@ -25,25 +26,28 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
         staging_cfg: dict,
         template_path: str = "./launcher/recipe_templatization/verl/verl_recipe_template_parameters.json",
         platform: str = "k8s",
+        recipes_collection_dir: Optional[Path] = None,
     ):
         self.template_path = template_path
         self.platform = platform
         self._verl_regional_key: Optional[str] = None
         # Set by get_additional_data for the recipe it is processing; see _pow2_length_cap.
         self._pow2_cap: Optional[int] = None
-        super().__init__(staging_cfg)
+        super().__init__(staging_cfg, recipes_collection_dir=recipes_collection_dir)
 
     def _get_template_category(self) -> str:
         """Return the category key for base parameter lookup."""
         return "fine_tuning"
 
     def _load_template(self):
-        """Load VERL template files."""
-        with open(self.template_path) as f:
+        """Load VERL template files relative to this module."""
+        module_dir = Path(__file__).resolve().parent
+        template_path = self._resolve_template_path(self.template_path, module_dir)
+        with template_path.open(encoding="utf-8") as f:
             self.template_data = json.load(f)
-        with open("./launcher/recipe_templatization/jumpstart_model-id_map.json", "r") as f:
+        with (module_dir.parent / "jumpstart_model-id_map.json").open(encoding="utf-8") as f:
             self.recipe_jumpstart_model_id_mapping = json.load(f)
-        with open("./launcher/recipe_templatization/verl/verl_regional_parameters.json", "r") as f:
+        with (module_dir / "verl_regional_parameters.json").open(encoding="utf-8") as f:
             self._original_regional_parameters = json.load(f)
 
     def process_recipe(self, recipe_file_path: str = None, output_path: str = None, dont_override_list=None) -> dict:
@@ -589,18 +593,11 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
         return budget * max(sp, 1)
 
     def get_additional_data(self, recipe_file_path: str) -> list:
-        """Set each length param's `max` to the recipe's sequence length.
+        """Record this recipe's power-of-2 cap, if it has one, for the duration of the base call.
 
-        The length params carry no static `max` in base_override_parameters.json;
-        for verl recipes we set it here to the recipe's effective token budget
-        (max_token_len_per_gpu * ulysses_sequence_parallel_size; not floored), so the
-        enforced max equals the true sequence length the recipe can serve. No-op when
-        the budget can't be computed (the param then stays uncapped) or no length
-        params are exposed.
-
-        Power-of-2-capped recipes skip this clamp: _apply_recipe_specific_bounds has already
-        capped them at their power-of-2 length, before the base class wrote the
-        {min}/{max} hint text, so their hints quote the final range.
+        The length bounds themselves are set in _apply_recipe_specific_bounds, which the base
+        class calls before its final substitution pass, so every recipe's {min}/{max} hint
+        quotes the final range. This override only holds the per-recipe state that hook reads.
         """
         self._pow2_cap = None
         if recipe_file_path is not None:
@@ -608,56 +605,97 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
             if self._uses_pow2_length_cap(recipe_file_name):
                 self._pow2_cap = self._pow2_length_cap(recipe_file_name, self._load_recipe_config(recipe_file_path))
         try:
-            additional_data = super().get_additional_data(recipe_file_path)
+            return super().get_additional_data(recipe_file_path)
         finally:
             # Per-recipe state: never let one recipe's cap reach the next recipe.
-            pow2_cap, self._pow2_cap = self._pow2_cap, None
-        if not additional_data:
-            return additional_data
-
-        recipe_metadata, override_params, regional_parameters = additional_data
-        if not override_params or pow2_cap is not None:
-            return additional_data
-
-        context_length = self._extract_context_length(self._load_recipe_config(recipe_file_path))
-        if context_length is not None:
-            for param in self._CONTEXT_LENGTH_BOUND_PARAMS:
-                if param in override_params:
-                    # Never let the ceiling drop below the param's floor (min, and
-                    # the default which must stay dialable); otherwise a recipe with
-                    # a tiny sequence length would produce an invalid min > max range.
-                    param_spec = override_params[param]
-                    floor = max(param_spec.get("min", 0), param_spec.get("default", 0))
-                    param_spec["max"] = max(context_length, floor)
-
-        return [recipe_metadata, override_params, regional_parameters]
+            self._pow2_cap = None
 
     def _deferred_bound_params(self) -> tuple:
-        """A power-of-2-capped recipe's length params, whose bounds _apply_recipe_specific_bounds sets."""
-        return self._CONTEXT_LENGTH_BOUND_PARAMS if self._pow2_cap is not None else ()
+        """The length params, whose `max` _apply_recipe_specific_bounds sets below.
+
+        Declaring them here holds their {min}/{max} display text back from the earlier
+        substitution pass, so it renders against the clamped ceiling rather than base's
+        generic one. Without this the hint keeps base's static max -- substitution is
+        destructive, so a later pass finds no token left to correct.
+        """
+        return self._CONTEXT_LENGTH_BOUND_PARAMS
+
+    # Recipes that publish a single global_batch_size instead of every value from the default
+    # up (SpecialOverrideParametersProcessor's "min_from_default"). Keyed on the recipe file stem.
+    FIXED_GLOBAL_BATCH_SIZE = {
+        "verl-sft-qwen-3-32b-p5-48xl-32k-tt-lora": 16,
+    }
 
     def _apply_recipe_specific_bounds(self, override_params: dict, recipe_file_path: str) -> bool:
-        """Cap a POW2_LENGTH_CAP_RECIPE_PREFIXES recipe's length params at its power-of-2 length.
+        """Apply the per-recipe global_batch_size and length bounds (see _apply_length_bounds)."""
+        batch_changed = self._apply_fixed_global_batch_size(override_params, recipe_file_path)
+        length_changed = self._apply_length_bounds(override_params, recipe_file_path)
+        return batch_changed or length_changed
 
-        dataset_max_len's default becomes the cap too, so a job that leaves it unset trains
-        at that length. max_response_length keeps its default unless it is above the cap.
-        Does nothing for other recipes, which get_additional_data clamps to the raw budget.
-        """
-        cap = self._pow2_cap
-        if cap is None:
+    def _apply_fixed_global_batch_size(self, override_params: dict, recipe_file_path: str) -> bool:
+        """Offer only FIXED_GLOBAL_BATCH_SIZE's value, as the default and the one option."""
+        if not override_params or recipe_file_path is None:
             return False
+        size = self.FIXED_GLOBAL_BATCH_SIZE.get(self.get_recipe_name_from_path(recipe_file_path))
+        spec = override_params.get("global_batch_size")
+        if size is None or not isinstance(spec, dict):
+            return False
+        spec["default"] = size
+        spec["enum"] = [size]
+        return True
+
+    def _apply_length_bounds(self, override_params: dict, recipe_file_path: str) -> bool:
+        """Set each length param's `max` from the recipe.
+
+        POW2_LENGTH_CAP_RECIPE_PREFIXES recipes are capped at their power-of-2 length
+        (_pow2_length_cap). dataset_max_len's default becomes the cap too, so a job that
+        leaves it unset trains at that length; max_response_length keeps its default unless
+        it is above the cap.
+
+        Every other verl recipe gets the raw clamp. The length params carry no static `max`
+        in base_override_parameters.json; it is set here to the recipe's effective token
+        budget (max_token_len_per_gpu * ulysses_sequence_parallel_size; not floored), so the
+        enforced max equals the true sequence length the recipe can serve. No-op when the
+        budget can't be computed (the param then stays uncapped) or no length params are
+        exposed.
+
+        Runs in this hook rather than by overriding get_additional_data so the bounds land
+        before the base's final substitution pass; overriding meant the hint was already
+        rendered against base's max by the time the clamp ran.
+        """
+        if not override_params:
+            return False
+
+        cap = self._pow2_cap
+        if cap is not None:
+            changed = False
+            for param in self._CONTEXT_LENGTH_BOUND_PARAMS:
+                spec = override_params.get(param)
+                if not isinstance(spec, dict):
+                    continue
+                # Never below the param's min, which would invert the range.
+                ceiling = max(cap, spec.get("min", 0))
+                spec["max"] = ceiling
+                default = spec.get("default")
+                if param == "dataset_max_len" or (isinstance(default, int) and default > ceiling):
+                    spec["default"] = ceiling
+                changed = True
+            return changed
+
+        context_length = self._extract_context_length(self._load_recipe_config(recipe_file_path))
+        if context_length is None:
+            return False
+
         changed = False
         for param in self._CONTEXT_LENGTH_BOUND_PARAMS:
-            spec = override_params.get(param)
-            if not isinstance(spec, dict):
-                continue
-            # Never below the param's min, which would invert the range.
-            ceiling = max(cap, spec.get("min", 0))
-            spec["max"] = ceiling
-            default = spec.get("default")
-            if param == "dataset_max_len" or (isinstance(default, int) and default > ceiling):
-                spec["default"] = ceiling
-            changed = True
+            if param in override_params:
+                # Never let the ceiling drop below the param's floor (min, and
+                # the default which must stay dialable); otherwise a recipe with
+                # a tiny sequence length would produce an invalid min > max range.
+                param_spec = override_params[param]
+                floor = max(param_spec.get("min", 0), param_spec.get("default", 0))
+                param_spec["max"] = max(context_length, floor)
+                changed = True
         return changed
 
     def _training_technique(self, algorithm_type: str, display_name: str) -> str:

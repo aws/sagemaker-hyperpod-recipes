@@ -131,7 +131,8 @@
                 "learning_rate": {
                     "default": 0.0001,
                     "min": 5e-07,
-                    "max": 0.0001
+                    "max": 0.0001,
+                    "step": 5e-07
                 },
                 "lora_rank": {
                     "default": 16
@@ -239,7 +240,8 @@
                 "learning_rate": {
                     "default": 0.0001,
                     "min": 5e-07,
-                    "max": 0.0001
+                    "max": 0.0001,
+                    "step": 5e-07
                 },
                 "lora_rank": {
                     "default": 16
@@ -343,7 +345,8 @@
                 "learning_rate": {
                     "default": 0.0001,
                     "min": 5e-07,
-                    "max": 0.0001
+                    "max": 0.0001,
+                    "step": 5e-07
                 },
                 "namespace": {
                     "default": "default"
@@ -433,7 +436,8 @@
                 "learning_rate": {
                     "default": 0.0001,
                     "min": 5e-07,
-                    "max": 0.0001
+                    "max": 0.0001,
+                    "step": 5e-07
                 },
                 "namespace": {
                     "default": "default"
@@ -514,7 +518,8 @@
                 "learning_rate": {
                     "default": 0.0001,
                     "min": 5e-07,
-                    "max": 0.0001
+                    "max": 0.0001,
+                    "step": 5e-07
                 },
                 "namespace": {
                     "default": "default"

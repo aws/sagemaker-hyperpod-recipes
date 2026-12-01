@@ -64,6 +64,7 @@ rlConfig:
 rayCluster:
   rayVersion: 2.46.0
   submissionMode: SidecarMode
+  activeDeadlineSeconds: null
   logging:
     level: INFO
   jobSubmitter:

@@ -1,11 +1,14 @@
+from __future__ import annotations
+
 import json
 import os
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, List
+from typing import TYPE_CHECKING, Dict, List
 
-from hyperpod_recipes.recipe import RECIPES_DIR, Recipe
+if TYPE_CHECKING:
+    from hyperpod_recipes.recipe import Recipe
 
 
 @lru_cache(maxsize=1)
@@ -13,6 +16,8 @@ def list_recipes() -> List[Recipe]:
     """
     Returns a list of Recipe objects
     """
+    from hyperpod_recipes.recipe import RECIPES_DIR, Recipe
+
     if not os.path.exists(RECIPES_DIR):
         raise FileNotFoundError(f"Recipes directory not found: {RECIPES_DIR}")
 
@@ -40,6 +45,8 @@ def get_recipe(recipe_id: str) -> Recipe:
     Return a single Recipe object by its recipe_id.
     Raises KeyError if not found.
     """
+    from hyperpod_recipes.recipe import RECIPES_DIR, Recipe
+
     possible_path = os.path.join(RECIPES_DIR, recipe_id + ".yaml")
 
     if not os.path.exists(possible_path):
@@ -70,6 +77,8 @@ def list_recipes_by_model() -> Dict[str, List[Recipe]]:
         This function is experimental and the API may change in future versions.
         Recipes without a valid JumpStart model ID mapping are excluded from the results.
     """
+    from hyperpod_recipes.recipe import RECIPES_DIR
+
     # Load JumpStart model ID mapping
     repo_root = Path(RECIPES_DIR).parent.parent
     model_id_map_path = repo_root / "launcher" / "recipe_templatization" / "jumpstart_model-id_map.json"

@@ -145,6 +145,10 @@ class NovaRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
                 "visibility_tier": "tertiary",
                 "display_name": "Instance type",
                 "hint": "Select instance type",
+                # Every enum-bearing param in base_override_parameters.json renders as a
+                # dropdown (see instance_types, replicas, lora_rank), and "dropdown" is one
+                # of the five values the MFE has a render branch for.
+                "control_type": "dropdown",
             }
 
         if self.platform == "sm_jobs":

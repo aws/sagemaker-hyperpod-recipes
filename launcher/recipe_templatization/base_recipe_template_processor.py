@@ -7,6 +7,7 @@ import re
 from abc import ABC, abstractmethod
 from collections import OrderedDict
 from enum import Enum
+from pathlib import Path
 from typing import Optional
 
 import yaml
@@ -36,8 +37,9 @@ class BaseRecipeTemplateProcessor(ABC):
     # Framework type for special parameter processing. Subclasses should override this.
     framework_type: str = "default"
 
-    def __init__(self, staging_cfg: dict):
+    def __init__(self, staging_cfg: dict, recipes_collection_dir: Optional[Path] = None):
         self.staging_cfg = staging_cfg
+        self.recipes_collection_dir = recipes_collection_dir
         self.template_data = None
         self.matched_template = None
         self.matched_template_group = None
@@ -52,6 +54,16 @@ class BaseRecipeTemplateProcessor(ABC):
         self.pinned_parameters = {}
         self._load_template()
         self._load_base_override_parameters()
+
+    @staticmethod
+    def _resolve_template_path(template_path: str, module_dir: Path) -> Path:
+        """Resolve an absolute path, a cwd-relative file, or a module-local fallback."""
+
+        path = Path(template_path)
+        if path.is_absolute():
+            return path
+        working_directory_path = Path.cwd() / path
+        return working_directory_path if working_directory_path.is_file() else module_dir / path.name
 
     @abstractmethod
     def _load_template(self):
@@ -702,4 +714,7 @@ class BaseRecipeTemplateProcessor(ABC):
         return hosting_configs
 
     def _load_recipe_config(self, recipe_file_path: str):
-        return load_recipe_with_hydra(recipe_file_path)
+        return load_recipe_with_hydra(
+            recipe_file_path,
+            recipes_collection_dir=self.recipes_collection_dir,
+        )

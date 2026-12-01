@@ -221,7 +221,8 @@
                     "display_name": "Max Prompt Length",
                     "control_type": "number_input",
                     "step": 1,
-                    "max": 16384
+                    "max": 16384,
+                    "hint": "Must be a value between {min} and {max}"
                 },
                 "judge_model_id": {
                     "type": "string",
@@ -757,7 +758,8 @@
                     "display_name": "Max Prompt Length",
                     "control_type": "number_input",
                     "step": 1,
-                    "max": 16384
+                    "max": 16384,
+                    "hint": "Must be a value between {min} and {max}"
                 },
                 "train_val_split_ratio": {
                     "type": "float",
@@ -1220,7 +1222,8 @@
                     "display_name": "Max Prompt Length",
                     "control_type": "number_input",
                     "step": 1,
-                    "max": 16384
+                    "max": 16384,
+                    "hint": "Must be a value between {min} and {max}"
                 },
                 "judge_model_id": {
                     "type": "string",
@@ -3210,7 +3213,8 @@
                     "display_name": "Max Prompt Length",
                     "control_type": "number_input",
                     "step": 1,
-                    "max": 16384
+                    "max": 16384,
+                    "hint": "Must be a value between {min} and {max}"
                 },
                 "train_val_split_ratio": {
                     "type": "float",

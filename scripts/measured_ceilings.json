@@ -67,7 +67,6 @@
     "ml.p5.48xlarge": 11776
   },
   "verl-dpo-qwen-3-8b-lora": {
-    "ml.p4de.24xlarge": 10752,
     "ml.p5.48xlarge": 21504
   },
   "verl-sft-deepseek-r1-distilled-llama-70b-lora": {
@@ -81,7 +80,6 @@
     "ml.g5.48xlarge": 11264
   },
   "verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-lora": {
-    "ml.g5.48xlarge": 13312,
     "ml.g6.12xlarge": 13312,
     "ml.g6.48xlarge": 13312,
     "ml.g6e.12xlarge": 13824
@@ -120,8 +118,8 @@
     "ml.g5.48xlarge": 13312,
     "ml.p4de.24xlarge": 54272
   },
-  "verl-sft-qwen-2-5-14b-instruct-lora": {
-    "ml.p4de.24xlarge": 18432
+  "verl-sft-llama-3-dot-3-70b-instruct-lora": {
+    "ml.p5.48xlarge": 16384
   },
   "verl-sft-qwen-2-5-7b-instruct-fft": {
     "ml.p5.48xlarge": 43008
@@ -132,9 +130,6 @@
   "verl-sft-qwen-3-0-dot-6b-lora": {
     "ml.g6.48xlarge": 7168,
     "ml.p5.48xlarge": 52224
-  },
-  "verl-sft-qwen-3-1-dot-7b-fft": {
-    "ml.p5.48xlarge": 50176
   },
   "verl-sft-qwen-3-1-dot-7b-lora": {
     "ml.p4de.24xlarge": 24576
@@ -150,6 +145,7 @@
     "ml.p4de.24xlarge": 20000
   },
   "verl-sft-qwen-3-32b-lora": {
+    "ml.p4d.24xlarge": 6144,
     "ml.p4de.24xlarge": 32768
   },
   "verl-sft-qwen-3-4b-fft": {

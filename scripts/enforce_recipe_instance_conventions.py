@@ -66,11 +66,11 @@ MANIFEST_PATH = Path(__file__).resolve().parent / "measured_ceilings.json"
 # Exact lookup, not endswith: "12xlarge" ends with "2xlarge", so suffix matching makes the
 # 4-GPU and 1-GPU entries order-dependent, and a reordering would silently call a g5.12xlarge
 # a 1-GPU instance. The 2/4/8/16xlarge sizes are 1 GPU for every family SEG_RE accepts
-# (g5/g6/g6e); p4d/p4de/p5* exist only at 24xlarge and 48xlarge.
+# (g5/g6/g6e); p4d/p4de/p5*/p6-b200 exist only at 24xlarge and 48xlarge.
 GPUS_BY_SIZE = {"48xlarge": 8, "24xlarge": 8, "12xlarge": 4, "16xlarge": 1, "8xlarge": 1, "4xlarge": 1, "2xlarge": 1}
 LADDER_RE = re.compile(r"verl-(sft|dpo).*-tt-")
 # The instance the rung was measured on, from its filename: `-g6e-12xl-` -> g6e.12xlarge.
-SEG_RE = re.compile(r"-(g5|g6|g6e|p4d|p4de|p5|p5e|p5en)-(\d+)xl-")
+SEG_RE = re.compile(r"-(g5|g6|g6e|p4d|p4de|p5|p5e|p5en|p6-b200)-(\d+)xl-")
 
 
 def gpus_for(instance):
@@ -194,13 +194,17 @@ INHERITED_INSTANCES_BY_RUNG = {
     # which is why it is not keyed on the slot: only p4de reached the 29696 rung, its GPUs
     # have the same 80 GB as p5's, and p4de and p5 measured differently in 20 of 46 slots.
     "verl-dpo-llama-3-dot-2-1b-instruct-g5-48xl-8k-tt-lora": ("ml.p5.48xlarge",),
+    # p4de has the same eight A100 GPUs as p4d with 80 GB per GPU instead of 40 GB, and this
+    # rung lists p4d at its own max_length, so p4de cannot run out of memory there.
+    "verl-dpo-llama-3-dot-2-1b-instruct-p4d-24xl-6k-tt-fft": ("ml.p4de.24xlarge",),
     # DeepSeek R1 distill Qwen SFT rungs that list ml.p4d.24xlarge but not ml.p4de.24xlarge,
     # which every llmft SFT recipe they replace (deepseek/llmft_deepseek_r1_distilled_qwen_*)
     # lists. p4de has the same eight A100 GPUs, host memory and network as p4d, with 80 GB per
     # GPU instead of 40 GB, so it cannot run out of memory where p4d does not. Each rung lists
     # p4d on a p4d ceiling at least as long as its own max_length. This is not the p4de-vs-p5
     # comparison the manifest note warns about: there the GPUs differ, here only memory does.
-    "verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-p4d-24xl-12k-tt-lora": ("ml.p4de.24xlarge",),
+    "verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-g5-48xl-12k-tt-lora": ("ml.p4de.24xlarge",),
+    "verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-p4d-24xl-24k-tt-lora": ("ml.p4de.24xlarge",),
     "verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-p4d-24xl-21k-tt-fft": ("ml.p4de.24xlarge",),
     "verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-g6-48xl-11k-tt-fft": ("ml.p4de.24xlarge",),
     "verl-sft-deepseek-r1-distilled-qwen-14b-g5-48xl-4k-tt-lora": ("ml.p4de.24xlarge",),
@@ -213,6 +217,32 @@ INHERITED_INSTANCES_BY_RUNG = {
     # Llama entry above, this does not lean on a longer p4d rung: the slot's p4d-24xl-20k
     # rung, run as shipped on 2026-11-04, stopped logging at 37.9 of 39.5 GB reserved per GPU.
     "verl-sft-deepseek-r1-distilled-qwen-7b-g5-48xl-10k-tt-lora": ("ml.p4de.24xlarge", "ml.p5.48xlarge"),
+    # Qwen 2.5 SFT LoRA rungs sized to the model's GRPO LoRA actor budget
+    # (ppo_max_token_len_per_gpu) on one node. That GRPO recipe lists these instances and holds
+    # the rollout engine and reference model on the same GPUs, with the same actor memory
+    # settings (no param or optimizer offload, gradient checkpointing on), so an SFT job at the
+    # same budget needs less memory there. Each rung was trained on the instance it names.
+    "verl-sft-qwen-2-5-14b-instruct-p4de-24xl-24k-tt-lora": ("ml.p5.48xlarge",),
+    "verl-sft-qwen-2-5-32b-instruct-p4de-24xl-20k-tt-lora": ("ml.p5.48xlarge",),
+    "verl-sft-qwen-2-5-72b-instruct-p4de-24xl-16k-tt-lora": ("ml.p5.48xlarge",),
+    # The DeepSeek R1 distill Qwen 7B SFT LoRA rung sized to the model's GRPO LoRA actor budget
+    # (ppo_max_token_len_per_gpu 24576) on one node. That GRPO recipe lists ml.p5.48xlarge and
+    # holds the rollout engine and reference model on the same GPUs, with the same actor memory
+    # settings (no param or optimizer offload, gradient checkpointing on), so an SFT job at the
+    # same budget needs less memory there.
+    "verl-sft-deepseek-r1-distilled-qwen-7b-p4de-24xl-24k-tt-lora": ("ml.p5.48xlarge",),
+}
+
+
+# Instances a rung must NOT list even though rule 1 would add them. Serverless picks an SFT or
+# DPO recipe by technique, PEFT and instance type, not by sequence length, so when two rungs of
+# a slot share an instance, a job on it can get the shorter rung's template whatever length the
+# user chose. On 2026-11-18 a Qwen 3 32B SFT LoRA job that asked for 32K on ml.p4de.24xlarge
+# ran the 6k rung's template and failed verl's packing check (32,521-token sample, 6,144-token
+# budget). Removing the instance here leaves the longer rung as the only one on it. Keyed on
+# the rung's file stem; target_state() reports a key that matches no rung.
+EXCLUDED_INSTANCES_BY_RUNG = {
+    "verl-sft-qwen-3-32b-g6-48xl-4k-tt-lora": ("ml.p4de.24xlarge", "ml.p5.48xlarge"),
 }
 
 
@@ -236,6 +266,8 @@ def target_state(ladders, manifest):
                 problems.append(
                     f"INHERITED_INSTANCES_BY_RUNG: '{stem}' is a {rung['gpus']}-GPU rung, so it cannot list {instance}"
                 )
+    for stem in sorted(set(EXCLUDED_INSTANCES_BY_RUNG) - set(rungs_by_stem)):
+        problems.append(f"EXCLUDED_INSTANCES_BY_RUNG: '{stem}' matches no ladder rung — renamed or deleted?")
     slots_by_name = {}
     for slot in ladders:
         slots_by_name.setdefault(slot[0], []).append(slot)
@@ -286,8 +318,11 @@ def target_state(ladders, manifest):
             if not r["instance"] or r["gpus"] is None or r["max_length"] is None:
                 continue
             want = sorted(
-                {i for i, ceiling in measured.items() if gpus_for(i) == r["gpus"] and ceiling >= r["max_length"]}
-                | set(inherited_for(r))
+                (
+                    {i for i, ceiling in measured.items() if gpus_for(i) == r["gpus"] and ceiling >= r["max_length"]}
+                    | set(inherited_for(r))
+                )
+                - set(EXCLUDED_INSTANCES_BY_RUNG.get(r["stem"], ()))
             )
             plan.append((r, want, r["gpus"]))
     return plan, problems

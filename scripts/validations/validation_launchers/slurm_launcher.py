@@ -10,6 +10,9 @@ from .base_launcher import BaseLauncher
 class SlurmValidationLauncher(BaseLauncher):
     """Slurm-specific job launcher"""
 
+    # Final states other than COMPLETED/FAILED: the job will not run again, so stop polling it.
+    TERMINAL_FAILURE_STATES = ("BOOT_FAIL", "CANCELLED", "DEADLINE", "OUT_OF_MEMORY", "TIMEOUT")
+
     def __init__(self, job_recorder, config):
         """
         Initialize Slurm launcher.
@@ -130,6 +133,12 @@ class SlurmValidationLauncher(BaseLauncher):
                 job_state = self._get_job_state(job_id)
 
                 if not job_state or job_state == "UNKNOWN":
+                    break
+
+                # sacct reports e.g. "CANCELLED by 0"; compare the state word only. NODE_FAIL and
+                # PREEMPTED are left out because Slurm may requeue the job.
+                if job_state.split()[0] in self.TERMINAL_FAILURE_STATES:
+                    self.logger.error(f"Job {job_id} ended in state {job_state}")
                     break
 
                 if job_state == "COMPLETED" or job_state == "FAILED":

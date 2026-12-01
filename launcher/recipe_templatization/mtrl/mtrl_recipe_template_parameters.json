@@ -131,6 +131,9 @@
                 "val_sampling_params": {
                     "max_tokens": "{{sampling_max_tokens}}"
                 },
+                "eval_sampling_params": {
+                    "max_tokens": "{{sampling_max_tokens}}"
+                },
                 "val_metrics_config": {
                     "pass_k_values": "{{pass_k_values}}",
                     "success_threshold": "{{success_threshold}}"

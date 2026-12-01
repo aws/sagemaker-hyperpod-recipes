@@ -28,7 +28,7 @@ training_config:
     custom_cls:
       name: null
       path: null
-    ignore_input_ids_mismatch: true
+    ignore_input_ids_mismatch: false
     max_length: 12288
     max_token_len_per_gpu: 12288
     messages_key: messages
@@ -172,4 +172,4 @@ training_config:
   trainer_callbacks:
   - _target_: metering_callback.MeteringCallback
     output_path: /opt/ml/metering
-version: 1.0.4
+version: 1.0.6

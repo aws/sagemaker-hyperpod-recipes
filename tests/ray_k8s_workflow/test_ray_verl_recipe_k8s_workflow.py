@@ -265,3 +265,40 @@ def test_ray_verl_recipe_custom_labels_rendered():
         template_content = f.read()
 
     assert ".Values.trainingConfig.customLabels" in template_content
+
+
+def _ray_values(extra_overrides):
+    artifacts_dir = create_temp_directory()
+    params = VERL_TEST_PARAMS[0]
+    overrides = [
+        "instance_type=p5.48xlarge",
+        f"recipes={params['recipe']}",
+        "base_results_dir={}".format(artifacts_dir),
+        "container=test_container",
+        "cluster=k8s",
+        "cluster_type=k8s",
+        "git.repo_url_or_path=https://github.com/aws/sagemaker-hyperpod-training-adapter-for-nemo.git",
+        "git.branch=test_branch",
+        "git.commit=test_commit",
+        "git.token=test_token",
+        f"++recipes.training_config.algorithm.adv_estimator={params['training_type']}",
+        *extra_overrides,
+    ]
+    main(make_hydra_cfg_instance("../recipes_collection", "config", overrides))
+    template_dir = os.path.join(artifacts_dir, params["actual_dir_name"], "k8s_template")
+    with open(os.path.join(template_dir, "templates", "training.yaml")) as f:
+        template = f.read()
+    return OmegaConf.load(os.path.join(template_dir, "values.yaml")), template
+
+
+@pytest.mark.parametrize("override,expected", [(["cluster.ray_active_deadline_seconds=7200"], 7200), ([], None)])
+def test_ray_active_deadline_seconds(override, expected):
+    """cluster.ray_active_deadline_seconds reaches the RayJob; unset, the RayJob has no deadline.
+
+    With SidecarMode a failed submission leaves the RayJob Initializing with its RayCluster up; the
+    deadline makes KubeRay fail it and delete the cluster.
+    """
+    values, template = _ray_values(override)
+    assert values.rayCluster.activeDeadlineSeconds == expected
+    assert "activeDeadlineSeconds: {{ int .Values.rayCluster.activeDeadlineSeconds }}" in template
+    assert "{{- if .Values.rayCluster.activeDeadlineSeconds }}" in template

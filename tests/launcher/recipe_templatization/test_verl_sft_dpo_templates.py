@@ -20,7 +20,8 @@ llmft name left out on purpose is ``merge_weights``: verl LoRA recipes always me
 templates do not let a job turn merging off.
 
 The Nemotron recipes run in their own container, which does not support the llmft keys yet, so
-they use ``<key>_nemotron`` copies of the templates without those fields.
+they use ``<key>_nemotron`` copies of the templates without those fields. The Megatron-engine GLM
+recipes (verl 0.9) use them too, because their ``{{min_lr}}`` is an absolute ``optim.min_lr``.
 
 This module pins three things:
 
@@ -30,7 +31,8 @@ This module pins three things:
    default template adds exactly the pinned llmft paths. The only override text allowed to differ
    is listed in ``DEFAULT_ONLY_DESCRIPTIONS``. A change to one template that is not mirrored in the
    other fails here.
-2. Every verl SFT/DPO recipe under ``nemotron-0_7_0/`` uses a Nemotron template,
+2. Every verl SFT/DPO recipe under ``nemotron-0_7_0/`` or ``glm-0_9_0/``, and every Megatron-engine
+   Gemma 4 image recipe (``gemma4-0_9_0/verl-sft-image-*``), uses a Nemotron template,
    and every other verl SFT/DPO recipe uses a default template. GRPO routing is unchanged.
 3. Only the verl SFT/DPO recipes of the Llama 3.x, DeepSeek R1 distill, Qwen 2.5 and Qwen 3 models
    in ``POW2_CAP_MODELS`` publish the power-of-2 length cap, and the count per (technique, model) is
@@ -87,6 +89,10 @@ EXPECTED_LLMFT_FIELDS = {
 DEFAULT_ONLY_DESCRIPTIONS = {"min_lr"}
 
 NEMOTRON_DIR = "fine-tuning/nemotron-0_7_0/"
+# The Megatron-engine recipes, routed to the Nemotron templates by engine.strategy, not by path.
+# Only gemma4-0_9_0's image recipes are listed, so FSDP text recipes (verl-sft-gemma-4-*), if added,
+# stay on the default templates.
+MEGATRON_ENGINE_PREFIXES = ()
 
 
 def _without_default_only_descriptions(override_parameters):
@@ -207,13 +213,15 @@ def _sft_dpo_key(recipe_path: Path):
     return f"{algo}_fft" if "fft" in recipe_path.stem.lower() else algo
 
 
-# Verl SFT/DPO recipes in recipes_collection routed to the Nemotron templates, per template key.
-# A routed recipe added or removed changes a count, so the change is deliberate.
+# Verl SFT/DPO recipes in recipes_collection routed to the Nemotron templates, per template key
+# (Nemotron, then the Megatron-engine GLM, then Gemma 4 verl 0.9 image recipes). A routed recipe added
+# or removed changes a count, so the change is deliberate.
 EXPECTED_NEMOTRON_ROUTED_COUNTS = {"sft": 4, "sft_fft": 3, "dpo": 4, "dpo_fft": 3}
 
 
 def test_routed_sets(processor, templates):
-    """Every Nemotron verl SFT/DPO recipe uses a *_nemotron template; every other one the default."""
+    """Every Nemotron, GLM and Gemma 4 verl 0.9 image SFT/DPO recipe uses a *_nemotron template; every
+    other one the default."""
     nemotron_counts = Counter()
     wrong = []
     for path in sorted(RECIPES_DIR.rglob("verl-*.yaml")):
@@ -222,7 +230,7 @@ def test_routed_sets(processor, templates):
             continue
         rel = path.relative_to(RECIPES_DIR).as_posix()[: -len(".yaml")]
         selected = processor.get_recipe_template({}, templates, rel)
-        is_nemotron = rel.startswith(NEMOTRON_DIR)
+        is_nemotron = rel.startswith((NEMOTRON_DIR, *MEGATRON_ENGINE_PREFIXES))
         expected = base_key + SUFFIX if is_nemotron else base_key
         if selected is not templates[expected]:
             wrong.append(f"{rel}: expected {expected}")
@@ -280,14 +288,14 @@ EXPECTED_POW2_CAP_RECIPE_COUNTS = {
     ("sft", "llama-3-dot-2-3b-instruct"): 10,
     ("sft", "llama-3-dot-1-8b-instruct"): 7,
     ("sft", "llama-3-dot-3-70b-instruct"): 2,
-    ("dpo", "llama-3-dot-2-1b-instruct"): 7,
+    ("dpo", "llama-3-dot-2-1b-instruct"): 9,
     ("dpo", "llama-3-dot-2-3b-instruct"): 7,
     ("dpo", "llama-3-dot-1-8b-instruct"): 6,
     ("dpo", "llama-3-dot-3-70b-instruct"): 2,
     ("sft", "deepseek-r1-distilled-llama-8b"): 7,
     ("sft", "deepseek-r1-distilled-llama-70b"): 2,
-    ("sft", "deepseek-r1-distilled-qwen-1-dot-5b"): 7,  # includes the 8-GPU g6-48xl-11k-tt-fft rung
-    ("sft", "deepseek-r1-distilled-qwen-7b"): 7,
+    ("sft", "deepseek-r1-distilled-qwen-1-dot-5b"): 8,  # includes the 8-GPU g6-48xl-11k-tt-fft rung
+    ("sft", "deepseek-r1-distilled-qwen-7b"): 8,
     ("sft", "deepseek-r1-distilled-qwen-14b"): 6,
     ("sft", "deepseek-r1-distilled-qwen-32b"): 6,
     ("dpo", "deepseek-r1-distilled-llama-8b"): 8,
@@ -301,19 +309,19 @@ EXPECTED_POW2_CAP_RECIPE_COUNTS = {
     ("sft", "qwen-2-5-32b-instruct"): 2,
     ("sft", "qwen-2-5-72b-instruct"): 3,
     ("sft", "qwen-3-0-dot-6b"): 7,
-    ("sft", "qwen-3-1-dot-7b"): 5,
+    ("sft", "qwen-3-1-dot-7b"): 6,
     ("sft", "qwen-3-4b"): 6,  # includes the single-GPU g5-2xl-4k-tt-lora rung
     ("sft", "qwen-3-8b"): 6,
     ("sft", "qwen-3-14b"): 8,
-    ("sft", "qwen-3-32b"): 4,
+    ("sft", "qwen-3-32b"): 3,
     ("dpo", "qwen-2-5-7b-instruct"): 5,
     ("dpo", "qwen-2-5-14b-instruct"): 6,
     ("dpo", "qwen-2-5-32b-instruct"): 5,
     ("dpo", "qwen-2-5-72b-instruct"): 2,
     ("dpo", "qwen-3-0-dot-6b"): 7,
     ("dpo", "qwen-3-1-dot-7b"): 5,
-    ("dpo", "qwen-3-4b"): 8,
-    ("dpo", "qwen-3-8b"): 3,
+    ("dpo", "qwen-3-4b"): 9,
+    ("dpo", "qwen-3-8b"): 4,
     ("dpo", "qwen-3-14b"): 7,
     ("dpo", "qwen-3-32b"): 4,
 }

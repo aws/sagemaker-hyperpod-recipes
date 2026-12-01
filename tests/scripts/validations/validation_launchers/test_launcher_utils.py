@@ -404,3 +404,134 @@ class TestConstructK8LaunchCommandKubeContext(unittest.TestCase):
         run_info = {"k8_general_pod": "pod-1", "kube_context": None}
         result = construct_k8_launch_command(cfg, run_info)
         self.assertFalse(any("kube_context" in item for item in result))
+
+
+class TestExampleConfigGemma4VerlZeroNine(unittest.TestCase):
+    """The shipped example config routes Gemma 4 verl 0.9 recipes to their own type and datasets."""
+
+    CONFIG = Path(__file__).resolve().parents[4] / "scripts" / "validations" / "common_validation_config.example.yaml"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cfg = OmegaConf.load(cls.CONFIG)
+
+    def _type(self, recipe):
+        from scripts.validations.validation_launchers.launcher_utils import (
+            _get_recipe_type_info,
+        )
+
+        return _get_recipe_type_info(self.cfg, recipe)["recipe_type"]
+
+    def test_gemma4_and_glm_recipe_types(self):
+        self.assertEqual(
+            self._type("fine-tuning/gemma4-0_9_0/verl-sft-image-gemma-4-12b-it-p5-48xl-40k-tt-fft.yaml"),
+            "verl_sft_0_9_0_gemma4_image",
+        )
+        self.assertEqual(
+            self._type("fine-tuning/gemma4-0_9_0/verl-sft-image-gemma-4-12b-it-p5-48xl-64k-tt-lora.yaml"),
+            "verl_sft_0_9_0_gemma4_image",
+        )
+        self.assertEqual(
+            self._type("fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-p5-48xl-32k-tt-fft.yaml"),
+            "verl_sft_0_9_0",
+        )
+        self.assertEqual(
+            self._type("fine-tuning/gemma4-0_7_0/verl-sft-gemma-4-31b-it-lora.yaml"), "verl_sft_0_7_0_gemma4"
+        )
+        # A text-only Gemma 4 0.9 SFT recipe keeps the text dataset.
+        self.assertEqual(self._type("fine-tuning/gemma4-0_9_0/verl-sft-gemma-4-31b-it-lora.yaml"), "verl_sft_0_9_0")
+
+    def test_gemma4_mappings_exist(self):
+        mapping = self.cfg.recipe_dataset_mapping
+        self.assertIn("verl_sft_0_9_0_gemma4_image", mapping)
+        image_mapping = mapping["verl_sft_0_9_0_gemma4_image"]
+        for platform in ("slurm", "k8", "smjobs"):
+            self.assertIn(platform, image_mapping)
+            for dataset in image_mapping[platform]:
+                self.assertIn(dataset, self.cfg.datasets)
+                # Every platform reads its own section of the dataset, and FSx mode reads smjobs_fsx.
+                for section in ("slurm", "k8", "smjobs", "smjobs_fsx"):
+                    self.assertIn(section, self.cfg.datasets[dataset])
+
+    def _convergence_train_dir(self, recipe, convergence_mapping=None):
+        from scripts.validations.validation_launchers.launcher_utils import (
+            _add_fsx_run_info,
+        )
+
+        cfg = self.cfg.copy()
+        OmegaConf.update(cfg, "is_convergence", True, force_add=True)
+        if convergence_mapping:
+            OmegaConf.update(
+                cfg, "recipe_type_config.verl_sft_0_9_0_gemma4_image.convergence_mapping", convergence_mapping
+            )
+        run_info = {"input_file_path": recipe, "hf_model_name": "model"}
+        return _add_fsx_run_info(cfg, run_info)["train_data_dir"]
+
+    def test_gemma4_image_convergence_uses_the_image_dataset(self):
+        # The type's convergence_mapping wins over its recipe structure's text mapping (verl_sft_convergence).
+        train_dir = self._convergence_train_dir(
+            "fine-tuning/gemma4-0_9_0/verl-sft-image-gemma-4-12b-it-p5-48xl-40k-tt-fft.yaml"
+        )
+        self.assertTrue(train_dir.endswith("/pokemon-verl-sft-parquet/full/train.parquet"), train_dir)
+
+    def test_unknown_convergence_mapping_raises(self):
+        with self.assertRaisesRegex(ValueError, "no_such_mapping"):
+            self._convergence_train_dir(
+                "fine-tuning/gemma4-0_9_0/verl-sft-image-gemma-4-12b-it-p5-48xl-40k-tt-fft.yaml",
+                convergence_mapping="no_such_mapping",
+            )
+
+    def test_other_verl_sft_convergence_keeps_the_structure_mapping(self):
+        train_dir = self._convergence_train_dir(
+            "fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-p5-48xl-32k-tt-fft.yaml"
+        )
+        expected = self.cfg.datasets["tat_qa-sft-openai-parquet_convergence"].smjobs_fsx.train_data_dir
+        self.assertEqual(train_dir, expected)
+
+
+class TestApplyS3Overrides(unittest.TestCase):
+    """verl recipes read datasets from SM Jobs input channels, not from raw S3 URIs."""
+
+    RUN_INFO = {
+        "hf_model_name": "meta-llama/Llama-3.2-1B-Instruct",
+        "local_model_name_or_path": "s3://bucket/model_files/meta-llama/Llama-3.2-1B-Instruct",
+        "train_data_dir": "s3://bucket/datasets/tat_qa/zc_dev.parquet",
+        "val_data_dir": "s3://bucket/datasets/tat_qa/zc_test.parquet",
+    }
+
+    def _apply(self, structure_config_name):
+        from scripts.validations.validation_launchers.launcher_utils import (
+            _apply_s3_overrides,
+        )
+
+        cfg = OmegaConf.load(project_root / "scripts/validations/common_validation_config.example.yaml")
+        launch_command = []
+        _apply_s3_overrides(launch_command, cfg.recipe_structure_config[structure_config_name], dict(self.RUN_INFO))
+        return launch_command
+
+    def test_s3_basename(self):
+        from scripts.validations.validation_launchers.launcher_utils import _s3_basename
+
+        self.assertEqual(_s3_basename("s3://bucket/a/b.parquet"), "b.parquet")
+        self.assertEqual(_s3_basename("s3://bucket/a/dir/"), "")
+        self.assertEqual(_s3_basename("s3://bucket/datasets/pokemon/train"), "")
+        self.assertEqual(_s3_basename(""), "")
+
+    def test_verl_datasets_become_input_channels(self):
+        for name in ("verl_sft", "verl_dpo", "verl_rlvr", "verl_rlaif"):
+            with self.subTest(name=name):
+                command = self._apply(name)
+                inputs = next(c for c in command if c.startswith("'+cluster.sm_jobs_config.inputs.s3="))
+                self.assertIn("'train': 's3://bucket/datasets/tat_qa/zc_dev.parquet'", inputs)
+                self.assertIn("'val': 's3://bucket/datasets/tat_qa/zc_test.parquet'", inputs)
+                self.assertIn(
+                    "+cluster.sm_jobs_config.recipe_overrides.training_config.data.train_files="
+                    "/opt/ml/input/data/train/zc_dev.parquet",
+                    command,
+                )
+                self.assertIn(
+                    "+cluster.sm_jobs_config.recipe_overrides.training_config.data.val_files="
+                    "/opt/ml/input/data/val/zc_test.parquet",
+                    command,
+                )
+                self.assertFalse(any("data_files=s3://" in c or "_files=s3://" in c for c in command))

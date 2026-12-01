@@ -97,17 +97,17 @@ CONTAINER_KEY_TO_REGIONAL = {
 # independently as each image ships, so they are not expected to share a tag.
 REGIONAL_KEY_TO_TAG = {
     "verl": "verl-v1.0.0",
-    "verl-0.7.0": "verl-v1.1.9",
-    "verl-0.7.0-vllm012": "verl-v1.1.9",
-    "verl-0.7.0-tf58": "verl-v1.1.9",
-    "verl-0.7.0-megatron": "verl-v1.1.2",
-    "verl-0.9.0": "verl-v1.0.0",
+    "verl-0.7.0": "verl-v1.1.12",
+    "verl-0.7.0-vllm012": "verl-v1.1.12",
+    "verl-0.7.0-tf58": "verl-v1.1.12",
+    "verl-0.7.0-megatron": "verl-v1.1.12",
+    "verl-0.9.0": "verl-v1.0.3",
 }
 # Generations with no prod image yet. Their recipes are JumpStart-excluded
 # (recipes_collection/jumpstart_exclusions.yaml), so the prod-region check below is
 # replaced by the same tag check over their pre-prod stages. Remove an entry when the
 # generation ships a prod image.
-UNRELEASED_REGIONAL_KEYS = {"verl-0.9.0"}
+UNRELEASED_REGIONAL_KEYS: set[str] = set()
 VALID_BUCKETS = {"1K", "2K", "4K", "8K", "16K", "32K", "64K", "128K"}
 
 
@@ -460,15 +460,26 @@ def test_sequence_length_uses_budget_calculation(rel):
 def test_context_length_clamp_is_verl_only():
     """The budget/ceiling machinery lives ONLY on VerlRecipeTemplateProcessor: non-verl
     frameworks must not clamp length params to a per-recipe budget. Base carries neither the
-    budget helper nor the bound-params list, and verl overrides get_additional_data to add the
-    clamp -- so nova/llmft/etc. inherit base's unaltered behavior (static base `max`)."""
+    budget helper nor the bound-params list, and verl applies the clamp through the
+    _apply_recipe_specific_bounds hook -- so nova/llmft/etc. inherit base's unaltered
+    behavior (static base `max`)."""
     assert hasattr(VerlRecipeTemplateProcessor, "_extract_context_length")
     assert hasattr(VerlRecipeTemplateProcessor, "_CONTEXT_LENGTH_BOUND_PARAMS")
     assert not hasattr(BaseRecipeTemplateProcessor, "_extract_context_length")
     assert not hasattr(BaseRecipeTemplateProcessor, "_CONTEXT_LENGTH_BOUND_PARAMS")
     assert (
-        VerlRecipeTemplateProcessor.get_additional_data is not BaseRecipeTemplateProcessor.get_additional_data
-    ), "verl must override get_additional_data to apply the budget clamp"
+        VerlRecipeTemplateProcessor._apply_recipe_specific_bounds
+        is not BaseRecipeTemplateProcessor._apply_recipe_specific_bounds
+    ), "verl must override _apply_recipe_specific_bounds to apply the budget clamp"
+    # The clamp must be paired with the deferral, or the earlier substitution pass renders
+    # the {min}/{max} hint against base's static max and leaves no token to correct later.
+    assert (
+        VerlRecipeTemplateProcessor._deferred_bound_params is not BaseRecipeTemplateProcessor._deferred_bound_params
+    ), "verl must defer the length params so their hint renders against the clamped max"
+    # Called unbound: the hook only reads a class attribute, and __init__ needs a recipe.
+    assert set(VerlRecipeTemplateProcessor._deferred_bound_params(VerlRecipeTemplateProcessor)) == set(
+        VerlRecipeTemplateProcessor._CONTEXT_LENGTH_BOUND_PARAMS
+    ), "every clamped length param must be deferred, or its hint will contradict its max"
 
 
 def test_sp_for_gate_credits_the_right_section():
@@ -498,10 +509,36 @@ def test_sp_for_gate_credits_the_right_section():
     assert _sp_for_gate(tc_no_sp, ("actor_rollout_ref", "rollout", "log_prob_max_token_len_per_gpu")) == 1
 
 
+# verl 0.9 recipes are JumpStart-excluded, so discover_recipes() (RELS) never yields them.
+# Collect them from disk instead and check the processor routes them to the 0.9 regional key.
+VERL_09_RELS = sorted(
+    str(p.relative_to(RECIPES_ROOT).with_suffix("")) for p in RECIPES_ROOT.glob("fine-tuning/*-0_9_0/verl-*.yaml")
+)
+
+
+def test_verl_09_recipes_found():
+    """Guard against the glob matching nothing while verl 0.9 recipe directories exist."""
+    if not any(RECIPES_ROOT.glob("fine-tuning/*-0_9_0/")):
+        pytest.skip("no verl 0.9 recipe directories in this tree")
+    assert VERL_09_RELS, "no verl 0.9 recipes found under recipes_collection/recipes/fine-tuning/*-0_9_0/"
+
+
+@pytest.mark.parametrize("rel", VERL_09_RELS)
+def test_verl_09_recipe_uses_verl_09_regional_key(rel):
+    """0.9 recipes also carry profiler/global_profiler, so the path check must win over the 0.7 shape check."""
+    _LENGTH_PROC.process_recipe(recipe_file_path=rel)
+    _LENGTH_PROC.get_recipe_metadata(rel)
+    assert _LENGTH_PROC._verl_regional_key == "verl-0.9.0"
+
+
 # The 0.7.0 Nemotron recipes, whose container the processor picks by model substring. Each container
 # is pinned in three places: the processor (what JumpStart publishes), the validator's container_key
 # (what the recipe is validated on) and generate_containers_doc (what CONTAINERS.md lists).
-NEMOTRON_07_RELS = [rel for rel in RELS if rel.startswith("fine-tuning/nemotron-0_7_0/")]
+# Collected from disk like VERL_09_RELS: the Nano 4B recipes are JumpStart-excluded, so RELS skips them.
+NEMOTRON_07_RELS = sorted(
+    str(p.relative_to(RECIPES_ROOT).with_suffix(""))
+    for p in RECIPES_ROOT.glob("fine-tuning/nemotron-0_7_0/verl-*.yaml")
+)
 
 
 def test_nemotron_07_recipes_found():

@@ -1,6 +1,7 @@
 import logging
 import os
 import subprocess
+import threading
 import traceback
 from abc import ABC
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +22,12 @@ class BaseLauncher(ABC):
     """Abstract base class for platform-specific job launchers"""
 
     REFRESH_THRESHOLD_MINUTES = 15  # Refresh when this many minutes remain
+
+    # Serializes credential refreshes. launch_model_group runs up to 10 jobs in threads that share one
+    # launcher, and without this they all call AssumeRole once the threshold is crossed and overwrite
+    # boto_session / aws_env in turn. Class-level so launchers built without __init__ (tests) have it;
+    # a refresh is one AssumeRole call about once an hour, so sharing it across launchers costs little.
+    _credentials_refresh_lock = threading.Lock()
 
     @staticmethod
     def assume_role_credentials(role_arn, session_name, logger):
@@ -77,12 +84,20 @@ class BaseLauncher(ABC):
                 }
             )
 
+    def _credentials_expiring(self) -> bool:
+        remaining = self._credentials_expiry - datetime.now(timezone.utc)
+        return remaining < timedelta(minutes=self.REFRESH_THRESHOLD_MINUTES)
+
     def _refresh_credentials_if_needed(self):
         if not self._assume_role_arn or not self._credentials_expiry:
             return
+        if not self._credentials_expiring():
+            return
 
-        now = datetime.now(timezone.utc)
-        if (self._credentials_expiry - now) < timedelta(minutes=self.REFRESH_THRESHOLD_MINUTES):
+        with self._credentials_refresh_lock:
+            # Another thread may have refreshed while this one waited for the lock.
+            if not self._credentials_expiring():
+                return
             self.logger.info("Credentials expiring soon, refreshing assumed role session...")
             creds, self._credentials_expiry, self.boto_session = self.assume_role_credentials(
                 role_arn=self._assume_role_arn,

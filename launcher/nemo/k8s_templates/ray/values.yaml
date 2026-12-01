@@ -94,6 +94,9 @@ rayCluster:
   # "SidecarMode" (submitter runs inside the head pod). SidecarMode is required under HyperPod
   # task governance, whose admission policy rejects the unlabeled submitter Job K8sJobMode creates.
   submissionMode: "K8sJobMode"
+  # Seconds the RayJob may run after it starts (under Kueue: after admission) before KubeRay fails it
+  # with DeadlineExceeded and, with shutdownAfterJobFinishes, deletes its RayCluster. null = no limit.
+  activeDeadlineSeconds: null
   logging:
     level: "INFO"
 

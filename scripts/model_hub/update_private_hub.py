@@ -135,7 +135,14 @@ def get_model_name_from_recipe(recipe_file):
     with open(recipe_file, "r") as f:
         recipe_data = yaml.safe_load(f)
 
-    if is_nova_recipe(recipe_path=recipe_file):
+    # MTRL first: an MTRL recipe living under a nova directory (mtrl_nova_lite_2_0_lora)
+    # would otherwise take the nova branch and read model_type == "mtrl", which is not in
+    # the model-id map -- model_id becomes None and export_hub_content raises. MTRL recipes
+    # are keyed by run.name like every non-nova recipe. generate_launch_jsons.py resolves
+    # the same ambiguity by ordering the mtrl prefix ahead of nova.
+    if is_mtrl_recipe(recipe_path=recipe_file):
+        recipe_name = recipe_data.get("run", {}).get("name")
+    elif is_nova_recipe(recipe_path=recipe_file):
         recipe_name = recipe_data.get("run", {}).get("model_type")
     else:
         recipe_name = recipe_data.get("run", {}).get("name")
@@ -149,6 +156,12 @@ def get_model_name_from_recipe(recipe_file):
 def is_nova_recipe(recipe_path):
     """Check if recipe is a Nova recipe"""
     return "nova" in str(recipe_path).lower()
+
+
+def is_mtrl_recipe(recipe_path):
+    """Check if recipe is an MTRL recipe. Matched on the filename, not the directory,
+    because MTRL recipes live under their model family's tree (including nova's)."""
+    return "mtrl" in Path(recipe_path).name.lower()
 
 
 def get_recipe_name_from_path(recipe_file_path):
@@ -307,7 +320,6 @@ def process_recipe_metadata(launch_json_path, s3_uris, region, endpoint, k8s_sup
     recipe_entry = {
         "DisplayName": metadata.get("DisplayName"),
         "Name": metadata.get("Name"),
-        "CustomizationTechnique": metadata.get("CustomizationTechnique", "").upper(),
         "InstanceCount": metadata.get("InstanceCount", 1),
         "ServerlessMeteringType": metadata.get("ServerlessMeteringType", "Token-based"),
         "Type": metadata.get("Type"),
@@ -315,7 +327,6 @@ def process_recipe_metadata(launch_json_path, s3_uris, region, endpoint, k8s_sup
         "Hardware": metadata.get("Hardware", "").upper(),
         "SupportedInstanceTypes": metadata.get("InstanceTypes", []),
         "RecipeFilePath": metadata.get("RecipeFilePath"),
-        "SequenceLength": metadata.get("SequenceLength"),
         "HostingConfigs": metadata.get("HostingConfigs", []),
         # Add S3 URIs
         "SmtjRecipeTemplateS3Uri": s3_uris["sm_jobs_yaml"],
@@ -323,6 +334,20 @@ def process_recipe_metadata(launch_json_path, s3_uris, region, endpoint, k8s_sup
         # Add regional ECR URI
         "SmtjImageUri": get_regional_ecr_uri(launch_data, region, endpoint),
     }
+
+    # Evaluation recipes have neither a training technique nor a sequence length, so these
+    # keys are omitted rather than emitted empty. The hub schema requires neither, but
+    # constrains both when present -- CustomizationTechnique to an enum and SequenceLength
+    # to a string -- so "" or null fails ImportHubContent for the whole model. Mirrors
+    # process_eval_recipe_metadata, which omits them for the same reason.
+    if metadata.get("SequenceLength") is not None:
+        recipe_entry["SequenceLength"] = metadata["SequenceLength"]
+
+    if metadata.get("CustomizationTechnique"):
+        recipe_entry["CustomizationTechnique"] = metadata["CustomizationTechnique"].upper()
+
+    if metadata.get("EvaluationType"):
+        recipe_entry["EvaluationType"] = metadata["EvaluationType"]
 
     if k8s_support:
         recipe_entry["HpEksPayloadTemplateS3Uri"] = s3_uris["k8s_yaml"]
@@ -358,9 +383,8 @@ def process_mtrl_recipe_metadata(launch_json_path, s3_uris, region, endpoint):
         "SmtjImageUri": get_regional_ecr_uri(launch_data, region, endpoint),
     }
 
-    if k8s_support:
-        recipe_entry["HpEksPayloadTemplateS3Uri"] = s3_uris["k8s_yaml"]
-        recipe_entry["HpEksOverrideParamsS3Uri"] = s3_uris["k8s_json"]
+    # No HpEks* keys: MTRL is sm_jobs-only, so the caller passes k8s_support=False and
+    # upload_artifacts_to_s3 returns only the sm_jobs_* URIs.
 
     if metadata.get("Peft"):
         recipe_entry["Peft"] = metadata.get("Peft", "").upper()

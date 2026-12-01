@@ -77,7 +77,7 @@ SAMPLE = {
         ),
         ("sft", "fft"): (
             "deepseek/llmft_deepseek_r1_distilled_qwen_7b_seq4k_gpu_sft_fft",
-            "deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-7b-p5-48xl-21k-tt-fft",
+            "deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-7b-p4d-24xl-16k-tt-fft",
         ),
         ("dpo", "lora"): (
             "deepseek/llmft_deepseek_r1_distilled_qwen_7b_seq4k_gpu_dpo",

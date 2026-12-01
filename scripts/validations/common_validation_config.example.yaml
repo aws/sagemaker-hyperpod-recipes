@@ -155,6 +155,16 @@ recipe_type_config:
     container_key: "verl_0_7_0"
     recipe_structure: "verl_rlaif"
   # Verl 0.9 recipe types (ForgeVerl 0.9 engine + ForgeVerlAlchemist business-feature patches)
+  # Gemma 4 image + text SFT, named verl-sft-image-*; must precede verl_sft_0_9_0 so it gets an
+  # image dataset. Text-only Gemma 4 0.9 SFT recipes (verl-sft-gemma-4-*), if added, stay on
+  # verl_sft_0_9_0.
+  verl_sft_0_9_0_gemma4_image:
+    detection_keywords: ["gemma4-0_9_0/verl-sft-image"]
+    model_config_key: "verl"
+    container_key: "verl_0_9_0"
+    recipe_structure: "verl_sft"
+    # Convergence trains on images too, not on the verl_sft structure's text dataset.
+    convergence_mapping: "verl_sft_image_convergence"
   verl_sft_0_9_0:
     detection_keywords: ["0_9_0/verl-sft"]
     model_config_key: "verl"
@@ -316,6 +326,29 @@ datasets:
       train_data_dir: "/opt/ml/input/data/training/hp-recipe-validator/datasets/tatqa/zc_train_10k.jsonl"
       val_data_name: "tatqa_val"
       val_data_dir: "/opt/ml/input/data/training/hp-recipe-validator/datasets/tatqa/zc_dev.jsonl"
+  # Pokemon captions with images in verl SFT parquet form (messages with an <image> marker plus images),
+  # for image recipes. Smoke uses the 100-row sample.
+  pokemon-verl-sft-parquet:
+    slurm:
+      train_data_name: "pokemon-train"
+      train_data_dir: "/fsx/datasets/pokemon-verl-sft-parquet/sample_100/train.parquet"
+      val_data_name: "pokemon-val"
+      val_data_dir: "/fsx/datasets/pokemon-verl-sft-parquet/sample_100/validation.parquet"
+    k8:
+      train_data_name: "pokemon-train"
+      train_data_dir: "/data/hp-recipe-validator/datasets/pokemon-verl-sft-parquet/sample_100/train.parquet"
+      val_data_name: "pokemon-val"
+      val_data_dir: "/data/hp-recipe-validator/datasets/pokemon-verl-sft-parquet/sample_100/validation.parquet"
+    smjobs:
+      train_data_name: "pokemon-train"
+      train_data_dir: "s3://hyperpod-recipes-validation-artifacts/datasets/pokemon-verl-sft-parquet/sample_100/train.parquet"
+      val_data_name: "pokemon-val"
+      val_data_dir: "s3://hyperpod-recipes-validation-artifacts/datasets/pokemon-verl-sft-parquet/sample_100/validation.parquet"
+    smjobs_fsx:
+      train_data_name: "pokemon-train"
+      train_data_dir: "/opt/ml/input/data/training/hp-recipe-validator/datasets/pokemon-verl-sft-parquet/sample_100/train.parquet"
+      val_data_name: "pokemon-val"
+      val_data_dir: "/opt/ml/input/data/training/hp-recipe-validator/datasets/pokemon-verl-sft-parquet/sample_100/validation.parquet"
   tat_qa-sft-openai-parquet:
     slurm:
       train_data_name: "tatqa_train"
@@ -386,6 +419,13 @@ datasets:
       train_data_dir: "/opt/ml/input/data/training/hp-recipe-validator/datasets/pokemon/train"
       val_data_name: "pokemon-val"
       val_data_dir: "/opt/ml/input/data/training/hp-recipe-validator/datasets/pokemon/validation"
+  pokemon-verl-sft-parquet_convergence:
+    # The full pokemon-verl-sft-parquet split (733 train / 100 held-out validation), not the sample.
+    smjobs_fsx:
+      train_data_name: "pokemon-train"
+      train_data_dir: "/opt/ml/input/data/training/hp-recipe-validator/datasets/pokemon-verl-sft-parquet/full/train.parquet"
+      val_data_name: "pokemon-val"
+      val_data_dir: "/opt/ml/input/data/training/hp-recipe-validator/datasets/pokemon-verl-sft-parquet/full/validation.parquet"
 
   gsm8k_convergence:
     # Full gsm8k train.jsonl (7.9MB) instead of train_small.jsonl (1.1MB)
@@ -503,7 +543,11 @@ recipe_dataset_mapping:
     slurm: ["panda"]
     k8: ["panda"]
     smjobs: ["panda"]
-  # Verl 0.9 dataset mappings (same datasets as the 0.7 siblings)
+  # Verl 0.9 dataset mappings (same datasets as the 0.7 siblings, except the Gemma 4 image dataset)
+  verl_sft_0_9_0_gemma4_image:
+    slurm: ["pokemon-verl-sft-parquet"]
+    k8: ["pokemon-verl-sft-parquet"]
+    smjobs: ["pokemon-verl-sft-parquet"]
   verl_sft_0_9_0:
     slurm: ["tat_qa-sft-openai-parquet"]
     k8: ["tat_qa-sft-openai-parquet"]
@@ -541,6 +585,9 @@ recipe_dataset_mapping:
     smjobs: ["pokemon_convergence"]
   verl_sft_convergence:
     smjobs: ["tat_qa-sft-openai-parquet_convergence"]
+  # Named by recipe_type_config.verl_sft_0_9_0_gemma4_image.convergence_mapping.
+  verl_sft_image_convergence:
+    smjobs: ["pokemon-verl-sft-parquet_convergence"]
   verl_rlvr_convergence:
     smjobs: ["gsm8k_convergence"]
   verl_dpo_0_7_0_convergence:
@@ -571,21 +618,21 @@ container_info:
     k8: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes:verl-v1.0.0-eks"
     smjobs: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes:verl-v1.0.0-smtj"
   verl_0_7_0:
-    slurm: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj"
-    k8: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj"
-    smjobs: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj"
+    slurm: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj"
+    k8: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj"
+    smjobs: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj"
   verl_0_7_0_vllm012:
-    slurm: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj-vllm012"
-    k8: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj-vllm012"
-    smjobs: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj-vllm012"
+    slurm: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-vllm012"
+    k8: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-vllm012"
+    smjobs: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-vllm012"
   verl_0_7_0_megatron:
-    slurm: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.2-smtj-megatron"
-    k8: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.2-smtj-megatron"
-    smjobs: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.2-smtj-megatron"
+    slurm: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-megatron"
+    k8: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-megatron"
+    smjobs: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-megatron"
   verl_0_7_0_tf58:
-    slurm: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj-tf58"
-    k8: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj-tf58"
-    smjobs: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.9-smtj-tf58"
+    slurm: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-tf58"
+    k8: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-tf58"
+    smjobs: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-tf58"
   # verl 0.9 (ForgeVerl): beta image -- no prod 0.9 image exists yet
   verl_0_9_0:
     slurm: "300869608763.dkr.ecr.us-west-2.amazonaws.com/hyperpod-recipes-verl-0-9-0:verl-v1.0.0-smtj"
@@ -774,7 +821,8 @@ pysdk_finetune_dataset_mapping:
 # Unlike smoke-test validations, convergence training:
 # - Uses the recipe's training parameters AS-IS (epochs, limits, etc.)
 # - Only overrides runtime/infrastructure settings (output paths, compression, datasets)
-# - Selects full datasets via the {recipe_type}_convergence mappings
+# - Selects full datasets via the {recipe_structure}_convergence mappings, or the mapping a recipe
+#   type names in recipe_type_config.<type>.convergence_mapping
 #
 # PHILOSOPHY:
 # - Recipes should already have correct training params (epochs, learning rate, etc.)
@@ -783,7 +831,8 @@ pysdk_finetune_dataset_mapping:
 # ADDING A NEW CONVERGENCE JOB:
 #   1. Ensure your recipe has the correct training parameters (epochs, limits, etc.)
 #   2. Add an entry under convergence_validation.jobs with recipe, platform, instance_type
-#   3. Add a {recipe_type}_convergence dataset mapping if using full datasets
+#   3. Add a {recipe_structure}_convergence dataset mapping if using full datasets (or set
+#      convergence_mapping on the recipe type to name a different one)
 #
 # RUNNING:
 #   uv run poe validate-recipes --convergence
@@ -992,8 +1041,10 @@ recipe_structure_config:
     # NOTE: RLVR uses custom_reward_function.lambda_arn for programmatic reward computation
     smjobs_overrides:
       inputs.s3.{model_name}: "{model_s3_path}"
-      recipe_overrides.training_config.data.train_files: "{train_data_dir}"
-      recipe_overrides.training_config.data.val_files: "{val_data_dir}"
+      inputs.s3.train: "{train_data_dir}"
+      inputs.s3.val: "{val_data_dir}"
+      recipe_overrides.training_config.data.train_files: "/opt/ml/input/data/train/{train_data_file}"
+      recipe_overrides.training_config.data.val_files: "/opt/ml/input/data/val/{val_data_file}"
       recipe_overrides.training_config.model.path: "/opt/ml/input/data/{model_name}"
 
     # SM Jobs FSx-specific overrides - uses FSx paths from smjobs_fsx config keys
@@ -1069,8 +1120,10 @@ recipe_structure_config:
 
     smjobs_overrides:
       inputs.s3.{model_name}: "{model_s3_path}"
-      recipe_overrides.training_config.data.train_files: "{train_data_dir}"
-      recipe_overrides.training_config.data.val_files: "{val_data_dir}"
+      inputs.s3.train: "{train_data_dir}"
+      inputs.s3.val: "{val_data_dir}"
+      recipe_overrides.training_config.data.train_files: "/opt/ml/input/data/train/{train_data_file}"
+      recipe_overrides.training_config.data.val_files: "/opt/ml/input/data/val/{val_data_file}"
       recipe_overrides.training_config.model.path: "/opt/ml/input/data/{model_name}"
 
     smjobs_fsx_overrides:
@@ -1139,8 +1192,10 @@ recipe_structure_config:
     # NOTE: RLVR uses custom_reward_function.lambda_arn for programmatic reward computation
     smjobs_overrides:
       inputs.s3.{model_name}: "{model_s3_path}"
-      recipe_overrides.training_config.data.train_files: "{train_data_dir}"
-      recipe_overrides.training_config.data.val_files: "{val_data_dir}"
+      inputs.s3.train: "{train_data_dir}"
+      inputs.s3.val: "{val_data_dir}"
+      recipe_overrides.training_config.data.train_files: "/opt/ml/input/data/train/{train_data_file}"
+      recipe_overrides.training_config.data.val_files: "/opt/ml/input/data/val/{val_data_file}"
       recipe_overrides.training_config.actor_rollout_ref.model.path: "/opt/ml/input/data/{model_name}"
       recipe_overrides.training_config.critic.model.path: "/opt/ml/input/data/models/deepseek-ai/deepseek-llm-7b-chat"
       recipe_overrides.training_config.critic.model.tokenizer_path: "/opt/ml/input/data/models/{model_name}"
@@ -1221,8 +1276,10 @@ recipe_structure_config:
     # SM Jobs-specific overrides (path remapping for /opt/ml/input/data) - S3 mode
     smjobs_overrides:
       inputs.s3.{model_name}: "{model_s3_path}"
-      recipe_overrides.training_config.data.train_files: "{train_data_dir}"
-      recipe_overrides.training_config.data.val_files: "{val_data_dir}"
+      inputs.s3.train: "{train_data_dir}"
+      inputs.s3.val: "{val_data_dir}"
+      recipe_overrides.training_config.data.train_files: "/opt/ml/input/data/train/{train_data_file}"
+      recipe_overrides.training_config.data.val_files: "/opt/ml/input/data/val/{val_data_file}"
       recipe_overrides.training_config.actor_rollout_ref.model.path: "/opt/ml/input/data/{model_name}"
       recipe_overrides.training_config.critic.model.path: "/opt/ml/input/data/models/deepseek-ai/deepseek-llm-7b-chat"
       recipe_overrides.training_config.critic.model.tokenizer_path: "/opt/ml/input/data/models/{model_name}"

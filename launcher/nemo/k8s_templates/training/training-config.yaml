@@ -5,7 +5,7 @@ metadata:
   name: training-config-{{ $config.jobName }}
 data:
   config.yaml: |-
-  {{ (.Files.Glob "config/*hydra.yaml").AsConfig | indent 4 }}
+{{ (.Files.Glob "config/*hydra.yaml").AsConfig | indent 4 }}
 {{- if .Files.Get "verl_config.yaml" }}
   verl_config.yaml: |-
 {{ .Files.Get "verl_config.yaml" | indent 4 }}

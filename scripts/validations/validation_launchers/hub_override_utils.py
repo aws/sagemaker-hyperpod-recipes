@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +21,17 @@ def override_hub_recipe_images(
     expected_image: str,
     s3_client=None,
     update_k8s_templates: bool = False,
+    customization_technique: Optional[str] = None,
+    peft: Optional[str] = None,
 ) -> bool:
-    """Override SmtjImageUri in a model's RecipeCollection on a private hub."""
+    """Override SmtjImageUri in a model's RecipeCollection on a private hub.
+
+    ``customization_technique`` / ``peft`` limit the rewrite to the recipes a job will select
+    (SageMaker matches on CustomizationTechnique and Peft; a recipe without Peft is "FFT").
+    Without them every recipe is rewritten, which lets tests running at the same time with
+    different containers on the same hub model (e.g. an llmft SFT and a verl RLAIF job) swap
+    each other's images.
+    """
     if not expected_image:
         logger.info("No expected_image provided, skipping hub override")
         return True
@@ -32,8 +42,23 @@ def override_hub_recipe_images(
     hub_doc = json.loads(response.get("HubContentDocument", "{}"))
     recipes = hub_doc.get("RecipeCollection", [])
 
+    def selected(recipe) -> bool:
+        if customization_technique and recipe.get("CustomizationTechnique") != customization_technique:
+            return False
+        if peft and (recipe.get("Peft") or "FFT") != peft:
+            return False
+        return True
+
+    targets = [r for r in recipes if selected(r)]
+    if (customization_technique or peft) and not targets:
+        logger.warning(
+            f"No recipes of {model_name} match CustomizationTechnique={customization_technique} Peft={peft}; "
+            "nothing to override"
+        )
+        return True
+
     changed = False
-    for recipe in recipes:
+    for recipe in targets:
         old_image = recipe.get("SmtjImageUri", "")
         if old_image and old_image != expected_image:
             logger.info(f"Overriding SmtjImageUri: {old_image} -> {expected_image}")

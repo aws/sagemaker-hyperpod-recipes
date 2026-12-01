@@ -12,6 +12,9 @@ metadata:
 spec:
   shutdownAfterJobFinishes: {{ .Values.gc.shutdownAfterJobFinishes | default true }}
   ttlSecondsAfterFinished: {{ .Values.gc.ttlSecondsAfterFinished | default 600 }}
+  {{- if .Values.rayCluster.activeDeadlineSeconds }}
+  activeDeadlineSeconds: {{ int .Values.rayCluster.activeDeadlineSeconds }}
+  {{- end }}
 
   # K8sJobMode uses a separate submitter Job (rendered below); SidecarMode/HTTPMode do not.
   # SidecarMode rejects a submitterPodTemplate, so only render it for K8sJobMode.

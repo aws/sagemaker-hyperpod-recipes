@@ -250,6 +250,37 @@ class TestCreateTrainer(unittest.TestCase):
 
         call_kwargs = mock_rlvr_trainer.call_args[1]
         self.assertEqual(call_kwargs["custom_reward_function"], "arn:aws:lambda:us-west-2:123:function:reward")
+        self.assertNotIn("skip_reward_validation", call_kwargs)
+
+    @patch("scripts.validations.pysdk_serverless.convert_to_jumpstart_model_id")
+    def test_rlvr_skips_reward_validation_for_dataset_arn(self, mock_convert):
+        """The SDK's reward check reads only S3 .jsonl paths, so a DataSet ARN skips it."""
+        mock_convert.return_value = "js-model-id"
+
+        create_trainer(
+            model="test-model",
+            training_type="rlvr",
+            training_dataset="arn:aws:sagemaker:us-west-2:123:hub-content/RecipeTestDataSets/DataSet/rlvr-256/0.0.1",
+            model_package_group="test-group",
+            custom_reward_function="arn:aws:lambda:us-west-2:123:function:reward",
+        )
+
+        call_kwargs = mock_rlvr_trainer.call_args[1]
+        self.assertIs(call_kwargs["skip_reward_validation"], True)
+
+    @patch("scripts.validations.pysdk_serverless.convert_to_jumpstart_model_id")
+    def test_rlaif_with_dataset_arn_has_no_skip_flag(self, mock_convert):
+        mock_convert.return_value = "js-model-id"
+
+        create_trainer(
+            model="test-model",
+            training_type="rlaif",
+            training_dataset="arn:aws:sagemaker:us-west-2:123:hub-content/RecipeTestDataSets/DataSet/rlaif-256/0.0.1",
+            model_package_group="test-group",
+            custom_reward_function="arn:aws:sagemaker:us-west-2:123:evaluator/test",
+        )
+
+        self.assertNotIn("skip_reward_validation", mock_rlaif_trainer.call_args[1])
 
     @patch("scripts.validations.pysdk_serverless.convert_to_jumpstart_model_id")
     def test_none_values_filtered_out(self, mock_convert):

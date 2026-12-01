@@ -152,3 +152,14 @@ class TestSlurmClientCleanup:
         mock_s3_client.delete_objects.assert_called_once()
         call_args = mock_s3_client.delete_objects.call_args
         assert len(call_args[1]["Delete"]["Objects"]) == 2
+
+
+class TestSlurmClientValidatePlatformAuth:
+    def test_connection_check_prints_no_queue_listing(self):
+        """A full `squeue` of a backlogged queue overflows the SSM session; the check must stay quiet."""
+        from scripts.validations.clients.slurm_client import SlurmClient
+
+        client = Mock()
+        SlurmClient._validate_platform_auth(client)
+
+        client.run.assert_called_once_with(["squeue --noheader --format=%i > /dev/null"])

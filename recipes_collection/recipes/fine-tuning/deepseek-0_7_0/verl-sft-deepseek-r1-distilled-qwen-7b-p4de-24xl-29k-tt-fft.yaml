@@ -1,6 +1,7 @@
 display_name: DeepSeek R1 Distill Qwen 7B SFT Full Fine-Tuning (29k)
 instance_types:
 - ml.p4de.24xlarge
+- ml.p5.48xlarge
 run:
   model_type: verl
   name: verl-sft-deepseek-r1-distilled-qwen-7b-fft
@@ -169,4 +170,4 @@ training_config:
   trainer_callbacks:
   - _target_: metering_callback.MeteringCallback
     output_path: /opt/ml/metering
-version: 1.0.4
+version: 1.0.6

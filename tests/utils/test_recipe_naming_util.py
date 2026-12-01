@@ -60,3 +60,11 @@ class TestConfigName:
     def test_strips_existing_seq(self):
         result = config_name("verl-sft-qwen-3-4b-seq4k-fft.yaml", "ml.p4de.24xlarge", 8192)
         assert result == "verl-sft-qwen-3-4b-p4de-24-seq8k-fft"
+
+    def test_p6_b200(self):
+        result = config_name("verl-sft-qwen-3-4b-fft.yaml", "ml.p6-b200.48xlarge", 4096)
+        assert result == "verl-sft-qwen-3-4b-p6-b200-48-seq4k-fft"
+
+    def test_strips_existing_p6_b200_instance(self):
+        result = config_name("verl-sft-qwen-3-4b-p6-b200-48-fft.yaml", "ml.p5.48xlarge", 4096)
+        assert result == "verl-sft-qwen-3-4b-p5-48-seq4k-fft"

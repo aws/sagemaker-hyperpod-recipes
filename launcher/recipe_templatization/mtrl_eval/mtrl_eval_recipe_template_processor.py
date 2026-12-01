@@ -2,6 +2,7 @@
 import json
 import logging
 from collections import OrderedDict
+from pathlib import Path
 from typing import Optional
 
 from omegaconf import DictConfig
@@ -25,22 +26,25 @@ class MtrlEvalRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
         staging_cfg: dict,
         template_path: str = "./launcher/recipe_templatization/mtrl_eval/mtrl_eval_recipe_template_parameters.json",
         platform: str = "sm_jobs",
+        recipes_collection_dir: Optional[Path] = None,
     ):
         self.template_path = template_path
         self.platform = platform
-        super().__init__(staging_cfg)
+        super().__init__(staging_cfg, recipes_collection_dir=recipes_collection_dir)
 
     def _get_template_category(self) -> str:
         """Return the category key for base parameter lookup."""
         return "evaluation"
 
     def _load_template(self):
-        """Load MTRL eval template files."""
-        with open(self.template_path) as f:
+        """Load MTRL eval template files relative to this module."""
+        module_dir = Path(__file__).resolve().parent
+        template_path = self._resolve_template_path(self.template_path, module_dir)
+        with template_path.open(encoding="utf-8") as f:
             self.template_data = json.load(f)
-        with open("./launcher/recipe_templatization/jumpstart_model-id_map.json", "r") as f:
+        with (module_dir.parent / "jumpstart_model-id_map.json").open(encoding="utf-8") as f:
             self.recipe_jumpstart_model_id_mapping = json.load(f)
-        with open("./launcher/recipe_templatization/mtrl_eval/mtrl_eval_regional_parameters.json", "r") as f:
+        with (module_dir / "mtrl_eval_regional_parameters.json").open(encoding="utf-8") as f:
             self.regional_parameters = json.load(f)
 
     def get_recipe_template(self, yaml_data: dict, template: dict, recipe_file_path: str = None) -> Optional[dict]:

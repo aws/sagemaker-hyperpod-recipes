@@ -681,6 +681,7 @@
             "platform": "ALL",
             "visibility_tier": "primary",
             "display_name": "Max Prompt Length",
+            "hint": "Must be a value between {min} and {max}",
             "control_type": "number_input",
             "step": 1
         },

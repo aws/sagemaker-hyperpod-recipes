@@ -3,7 +3,8 @@
 For every verl recipe under `recipes_collection/recipes/fine-tuning/*/verl-*.yaml` and its matched
 template (same selection rule as `VerlRecipeTemplateProcessor.get_recipe_template`: algorithm type,
 `fft` in the filename, and the `_nemotron` suffix for the recipes
-`VerlRecipeTemplateProcessor._uses_nemotron_templates` selects: Nemotron), a placeholder that lands on none of its
+`VerlRecipeTemplateProcessor._uses_nemotron_templates` selects: Nemotron, and the Megatron-engine
+GLM and Gemma 4 verl 0.9 image recipes), a placeholder that lands on none of its
 template paths is a placeholder the recipe does not carry. `_prune_unlanded_placeholder_params`
 drops it from that recipe's advertised overrides at generation time.
 
@@ -12,7 +13,7 @@ DeepSeek R1 distill, Qwen 2.5 and Qwen 3 recipes carry every llmft key, so an un
 expected on the other families. This module still catches a template mistake by pinning, per family:
 
 - every placeholder of the matched template lands on every Llama 3.x, DeepSeek, Qwen 2.5 and Qwen 3 recipe;
-- every placeholder of the matched `*_nemotron` template lands on every Nemotron recipe;
+- every placeholder of the matched `*_nemotron` template lands on every Nemotron, GLM and Gemma 4 verl 0.9 image recipe;
 - on every other family, the only unlanded placeholders are llmft keys (and the pruning removes
   them from the published overrides, which `test_unlanded_placeholder_pruning.py` covers);
 - `{{min_lr}}` lands on `optim.min_lr_ratio` (a fraction of the peak learning rate, as the default
@@ -42,6 +43,9 @@ PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 # Families whose recipes carry every llmft key, so every placeholder must land.
 FULL_LANDING_DIRS = ("llama-0_7_0", "deepseek-0_7_0", "nemotron-0_7_0")
+# Megatron-engine Gemma 4 verl 0.9 image recipes, which use the *_nemotron templates. Matched by name,
+# not by directory, so FSDP text recipes added to gemma4-0_9_0 later stay on the default templates.
+FULL_LANDING_IMAGE_PREFIXES = ("verl-sft-image-gemma-4-",)
 # Models in other family directories whose recipes also carry every llmft key: the Qwen 2.5 and
 # Qwen 3 models that replace llmft recipes on JumpStart. qwen-0_7_0 also holds Qwen 3.5/3.6/3.8,
 # which do not, so these are matched by recipe name.
@@ -68,6 +72,8 @@ def _full_landing(family: str, name: str) -> bool:
     # The few standalone qwen-0_7_0 recipes with the same model names (version 2.x, never on
     # JumpStart) compose their own config and are held to the other-family rule instead.
     if family in FULL_LANDING_DIRS:
+        return True
+    if family == "gemma4-0_9_0" and name.startswith(FULL_LANDING_IMAGE_PREFIXES):
         return True
     return name.startswith(FULL_LANDING_NAME_PREFIXES) and re.search(r"-tt-(lora|fft)\.yaml$", name) is not None
 
@@ -174,8 +180,8 @@ def test_verl_recipes_exist():
 
 
 def test_every_placeholder_lands_on_llama_deepseek_and_nemotron(templates):
-    """The Llama 3.x, DeepSeek, Qwen 2.5 and Qwen 3 recipes carry every llmft key; Nemotron carries
-    every key its templates name."""
+    """The Llama 3.x, DeepSeek, Qwen 2.5 and Qwen 3 recipes carry every llmft key; Nemotron and GLM carry
+    every key their templates name."""
     violations = []
     checked_qwen = 0
     for family, name, recipe, key in SFT_DPO_RECIPES:

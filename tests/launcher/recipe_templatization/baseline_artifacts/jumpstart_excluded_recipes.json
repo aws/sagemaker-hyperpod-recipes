@@ -60,6 +60,7 @@
         "fine-tuning/deepseek/llmft_deepseek_r1_distilled_qwen_7b_seq4k_gpu_dpo_fft",
         "fine-tuning/deepseek/llmft_deepseek_r1_distilled_qwen_7b_seq4k_gpu_sft_fft",
         "fine-tuning/deepseek/llmft_deepseek_r1_distilled_qwen_7b_seq4k_gpu_sft_lora",
+        "fine-tuning/ergo-0_9_0/verl-sft-ergo-1-dot-0-p6-b200-48xl-16k-tt-lora",
         "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-120b-p5-48xl-4k-tt-lora",
         "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-20b-p5-48xl-12k-tt-fft",
         "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-20b-p5-48xl-8k-tt-lora",
@@ -124,10 +125,22 @@
         "fine-tuning/llama/llmft_llama3_3_70b_instruct_seq4k_gpu_sft_lora",
         "fine-tuning/llama/llmft_llama4_scout_17b_16e_instruct_seq4k_gpu_dpo",
         "fine-tuning/llama/llmft_llama4_scout_17b_16e_instruct_seq4k_gpu_sft_lora",
+        "fine-tuning/nemotron-0_7_0/verl-dpo-nemotron-3-nano-4b-fft",
+        "fine-tuning/nemotron-0_7_0/verl-dpo-nemotron-3-nano-4b-lora",
+        "fine-tuning/nemotron-0_7_0/verl-grpo-rlaif-nemotron-3-nano-4b-fft",
+        "fine-tuning/nemotron-0_7_0/verl-grpo-rlaif-nemotron-3-nano-4b-lora",
+        "fine-tuning/nemotron-0_7_0/verl-grpo-rlvr-nemotron-3-nano-4b-fft",
+        "fine-tuning/nemotron-0_7_0/verl-grpo-rlvr-nemotron-3-nano-4b-lora",
+        "fine-tuning/nemotron-0_7_0/verl-sft-nemotron-3-nano-4b-fft",
+        "fine-tuning/nemotron-0_7_0/verl-sft-nemotron-3-nano-4b-lora",
         "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-14b-instruct-p4d-24xl-8k-tt-lora",
+        "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-fft",
+        "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-lora",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-35b-a3b-fft",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-35b-a3b-lora",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-32b-lora",
+        "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-fft",
+        "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-lora",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-35b-a3b-fft",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-35b-a3b-lora",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-14b-instruct-fft",
@@ -135,6 +148,8 @@
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-fft",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-lora",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-8b-lora",
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-fft",
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-lora",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-35b-a3b-fft",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-35b-a3b-lora",
         "fine-tuning/qwen/llmft_qwen2_5_14b_instruct_seq4k_gpu_dpo_fft",
@@ -255,6 +270,24 @@
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-35b-a3b-fft",
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-35b-a3b-lora"
         ],
+        "qwen-3-dot-5-122b-a10b": [
+            "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-fft",
+            "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-lora",
+            "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-fft",
+            "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-lora",
+            "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-fft",
+            "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-lora"
+        ],
+        "nemotron-3-nano-4b": [
+            "fine-tuning/nemotron-0_7_0/verl-dpo-nemotron-3-nano-4b-fft",
+            "fine-tuning/nemotron-0_7_0/verl-dpo-nemotron-3-nano-4b-lora",
+            "fine-tuning/nemotron-0_7_0/verl-grpo-rlaif-nemotron-3-nano-4b-fft",
+            "fine-tuning/nemotron-0_7_0/verl-grpo-rlaif-nemotron-3-nano-4b-lora",
+            "fine-tuning/nemotron-0_7_0/verl-grpo-rlvr-nemotron-3-nano-4b-fft",
+            "fine-tuning/nemotron-0_7_0/verl-grpo-rlvr-nemotron-3-nano-4b-lora",
+            "fine-tuning/nemotron-0_7_0/verl-sft-nemotron-3-nano-4b-fft",
+            "fine-tuning/nemotron-0_7_0/verl-sft-nemotron-3-nano-4b-lora"
+        ],
         "fine-tuning/gpt_oss-0_7_0/verl-(sft|dpo)-.*-\\d+k-tt-(fft|lora)": [
             "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-120b-p5-48xl-4k-tt-lora",
             "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-20b-p5-48xl-12k-tt-fft",
@@ -263,40 +296,40 @@
             "fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-20b-p5-48xl-16k-tt-fft",
             "fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-20b-p5-48xl-34k-tt-lora"
         ],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-0-dot-6b-(?!(?:g5-48xl-7k-tt-lora|p4d-24xl-14k-tt-lora|p4de-24xl-25k-tt-lora|g6-48xl-7k-tt-fft|p4d-24xl-14k-tt-fft|p4de-24xl-51k-tt-fft|p5-48xl-26k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-0-dot-6b-(?!(?:g5-48xl-7k-tt-lora|p4de-24xl-25k-tt-lora|p4d-24xl-24k-tt-lora|g6-48xl-7k-tt-fft|p4d-24xl-14k-tt-fft|p4de-24xl-51k-tt-fft|p5-48xl-26k-tt-fft)(?:\\.yaml)?$)": [],
         "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-0-dot-6b-(?!(?:g5-48xl-7k-tt-lora|g6-12xl-7k-tt-lora|g6e-12xl-14k-tt-lora|p4d-24xl-12k-tt-lora|p4de-24xl-26k-tt-lora|g6-48xl-7k-tt-fft|p5-48xl-12k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-1-dot-7b-(?!(?:g5-48xl-6k-tt-lora|p4d-24xl-12k-tt-lora|p5-48xl-23k-tt-lora|p4d-24xl-23k-tt-fft|p4de-24xl-24k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-1-dot-7b-(?!(?:g5-48xl-6k-tt-lora|g6-12xl-6k-tt-lora|g6e-12xl-13k-tt-lora|p4d-24xl-12k-tt-lora|p5-48xl-11k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-4b-(?!(?:g5-2xl-4k-tt-lora|g5-48xl-6k-tt-lora|p4d-24xl-12k-tt-lora|p4de-24xl-22k-tt-lora|p4d-24xl-10k-tt-fft|p4de-24xl-45k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-4b-(?!(?:g5-48xl-3k-tt-lora|g6-12xl-5k-tt-lora|g6-48xl-5k-tt-lora|g6e-12xl-6k-tt-lora|p4d-24xl-11k-tt-lora|p4de-24xl-12k-tt-lora|g6-48xl-5k-tt-fft|p5-48xl-23k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-8b-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-20k-tt-lora|p4d-24xl-8k-tt-fft|p4de-24xl-20k-tt-fft)(?:\\.yaml)?$)": [
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-1-dot-7b-(?!(?:g5-48xl-6k-tt-lora|p5-48xl-23k-tt-lora|p4d-24xl-24k-tt-lora|p4d-24xl-23k-tt-fft|p4de-24xl-24k-tt-fft|p5-48xl-32k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-1-dot-7b-(?!(?:g5-48xl-6k-tt-lora|g6-12xl-6k-tt-lora|g6e-12xl-13k-tt-lora|p4d-24xl-12k-tt-lora|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-4b-(?!(?:g5-2xl-4k-tt-lora|g5-48xl-6k-tt-lora|p4de-24xl-22k-tt-lora|p4d-24xl-12k-tt-lora|p4de-24xl-45k-tt-fft|p4d-24xl-12k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-4b-(?!(?:g5-48xl-3k-tt-lora|g6-12xl-5k-tt-lora|g6-48xl-5k-tt-lora|g6e-12xl-6k-tt-lora|p4d-24xl-11k-tt-lora|p4de-24xl-12k-tt-lora|g6-48xl-5k-tt-fft|p5-48xl-23k-tt-fft|p4d-24xl-6k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-8b-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-8k-tt-fft|p4de-24xl-20k-tt-fft)(?:\\.yaml)?$)": [
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-8b-lora"
         ],
-        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-8b-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p5-48xl-9k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-(?!(?:g5-48xl-8k-tt-lora|g6-12xl-5k-tt-lora|g6e-12xl-9k-tt-lora|p4de-24xl-19k-tt-lora|p4d-24xl-6k-tt-fft|p4de-24xl-17k-tt-fft)(?:\\.yaml)?$)": [
+        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-8b-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-12k-tt-lora|p5-48xl-9k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-(?!(?:g5-48xl-8k-tt-lora|g6-12xl-5k-tt-lora|g6e-12xl-9k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-6k-tt-fft|p4de-24xl-17k-tt-fft)(?:\\.yaml)?$)": [
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-fft",
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-lora"
         ],
         "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-14b-(?!(?:g5-48xl-4k-tt-lora|g6-12xl-1k-tt-lora|g6e-12xl-9k-tt-lora|p4d-24xl-8k-tt-lora|p4de-24xl-18k-tt-lora|p5-48xl-19k-tt-lora|p5-48xl-8k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-32b-(?!(?:g6-48xl-4k-tt-lora|p4d-24xl-6k-tt-lora|p5-48xl-32k-tt-lora|p5-48xl-19k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-32b-(?!(?:p4d-24xl-6k-tt-lora|p4de-24xl-8k-tt-lora|p5-48xl-15k-tt-lora|p4de-24xl-5k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-32b-(?!(?:g6-48xl-4k-tt-lora|p5-48xl-32k-tt-lora|p5-48xl-19k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-32b-(?!(?:p4d-24xl-6k-tt-lora|p4de-24xl-10k-tt-lora|p5-48xl-15k-tt-lora|p4de-24xl-5k-tt-fft)(?:\\.yaml)?$)": [],
         "qwen-0_7_0/(?!verl-(?:sft|dpo)-).*qwen-3-32b": [
             "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-32b-lora"
         ],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-7b-instruct-(?!(?:p4d-24xl-10k-tt-lora|p4de-24xl-22k-tt-lora|p4d-24xl-18k-tt-fft|p4de-24xl-42k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-7b-instruct-(?!(?:p4d-24xl-10k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-18k-tt-fft|p4de-24xl-42k-tt-fft)(?:\\.yaml)?$)": [],
         "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-7b-instruct-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-23k-tt-lora|p5-48xl-22k-tt-lora|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-14b-instruct-(?!(?:p4d-24xl-8k-tt-lora|p5-48xl-17k-tt-lora|p4d-24xl-6k-tt-fft|p4de-24xl-32k-tt-fft|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)": [
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-14b-instruct-(?!(?:p4d-24xl-8k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-6k-tt-fft|p4de-24xl-32k-tt-fft|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)": [
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-14b-instruct-fft"
         ],
         "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-14b-instruct-(?!(?:g6-12xl-1k-tt-lora|g6-48xl-4k-tt-lora|g6e-12xl-8k-tt-lora|p4de-24xl-18k-tt-lora|p4de-24xl-11k-tt-fft)(?:\\.yaml)?$)": [
             "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-14b-instruct-p4d-24xl-8k-tt-lora"
         ],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-32b-instruct-(?!(?:p5-48xl-14k-tt-lora|p5-48xl-19k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-32b-instruct-(?!(?:p4de-24xl-20k-tt-lora|p5-48xl-19k-tt-fft)(?:\\.yaml)?$)": [],
         "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-32b-instruct-(?!(?:g6-48xl-2k-tt-lora|g6e-12xl-5k-tt-lora|p4d-24xl-6k-tt-lora|p4de-24xl-15k-tt-lora|p5-48xl-8k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-72b-instruct-(?!(?:p5-48xl-4k-tt-lora|p5-48xl-4k-tt-fft)(?:\\.yaml)?$)": [
+        "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-72b-instruct-(?!(?:p4de-24xl-16k-tt-lora|p5-48xl-4k-tt-fft)(?:\\.yaml)?$)": [
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-72b-instruct-fft"
         ],
-        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-72b-instruct-(?!(?:p4de-24xl-4k-tt-lora|p5-48xl-4k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-72b-instruct-(?!(?:p4de-24xl-8k-tt-lora|p5-48xl-4k-tt-fft)(?:\\.yaml)?$)": [],
         "fine-tuning/qwen/llmft_qwen(2_5_(7b|14b|32b|72b)|3_(0_dot_6b|1_dot_7b|4b|8b|14b|32b))_": [
             "fine-tuning/qwen/llmft_qwen2_5_14b_instruct_seq4k_gpu_dpo_fft",
             "fine-tuning/qwen/llmft_qwen2_5_14b_instruct_seq4k_gpu_sft_fft",
@@ -359,13 +392,13 @@
             "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-llama-8b-p5-48xl-25k-tt-lora",
             "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-llama-8b-p5-48xl-44k-tt-fft"
         ],
-        "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-(?!(?:p4d-24xl-12k-tt-lora|p5-48xl-25k-tt-lora|g6-12xl-11k-tt-fft|g6-48xl-11k-tt-fft|p4d-24xl-21k-tt-fft|p5-48xl-48k-tt-fft)(?:\\.yaml)?$)": [
+        "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-(?!(?:g5-48xl-12k-tt-lora|p4d-24xl-24k-tt-lora|p5-48xl-25k-tt-lora|g6-12xl-11k-tt-fft|g6-48xl-11k-tt-fft|p4d-24xl-21k-tt-fft|p5-48xl-48k-tt-fft)(?:\\.yaml)?$)": [
             "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-g5-12xl-13k-tt-lora"
         ],
         "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-1-dot-5b-(?!(?:g6-48xl-6k-tt-lora|p4d-24xl-12k-tt-lora|p5-48xl-24k-tt-lora|p4d-24xl-10k-tt-fft|p4de-24xl-21k-tt-fft|p5-48xl-24k-tt-fft)(?:\\.yaml)?$)": [
             "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-1-dot-5b-g6e-12xl-13k-tt-lora"
         ],
-        "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-7b-(?!(?:g5-12xl-5k-tt-lora|g5-48xl-10k-tt-lora|p4d-24xl-16k-tt-fft|p4de-24xl-29k-tt-fft|p5-48xl-21k-tt-fft)(?:\\.yaml)?$)": [
+        "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-7b-(?!(?:g5-12xl-5k-tt-lora|g5-48xl-10k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-16k-tt-fft|p4de-24xl-29k-tt-fft|p5-48xl-32k-tt-fft)(?:\\.yaml)?$)": [
             "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-7b-g6e-12xl-11k-tt-lora",
             "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-7b-p4d-24xl-20k-tt-lora"
         ],
@@ -412,7 +445,7 @@
             "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-2-1b-instruct-p5-48xl-29k-tt-lora",
             "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-2-1b-instruct-p5-48xl-31k-tt-fft"
         ],
-        "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-2-1b-instruct-(?!(?:g5-48xl-8k-tt-lora|g6-48xl-4k-tt-fft)(?:\\.yaml)?$)": [
+        "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-2-1b-instruct-(?!(?:g5-48xl-8k-tt-lora|p5-48xl-12k-tt-lora|g6-48xl-4k-tt-fft|p4d-24xl-6k-tt-fft)(?:\\.yaml)?$)": [
             "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-2-1b-instruct-g5-12xl-8k-tt-lora",
             "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-2-1b-instruct-g6e-12xl-16k-tt-lora",
             "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-2-1b-instruct-p4d-24xl-14k-tt-lora",
@@ -449,7 +482,10 @@
             "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-1-8b-instruct-p4d-24xl-11k-tt-lora",
             "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-1-8b-instruct-p4de-24xl-24k-tt-lora"
         ],
-        "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-3-70b-instruct-(?!(?:p5-48xl-8k-tt-lora|p5-48xl-8k-tt-fft)(?:\\.yaml)?$)": [],
-        "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-3-70b-instruct-(?!(?:p4de-24xl-4k-tt-lora|p5-48xl-4k-tt-fft)(?:\\.yaml)?$)": []
+        "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-3-70b-instruct-(?!(?:p4de-24xl-16k-tt-lora|p5-48xl-8k-tt-fft)(?:\\.yaml)?$)": [],
+        "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-3-70b-instruct-(?!(?:p4de-24xl-8k-tt-lora|p5-48xl-4k-tt-fft)(?:\\.yaml)?$)": [],
+        "-0_9_0/": [
+            "fine-tuning/ergo-0_9_0/verl-sft-ergo-1-dot-0-p6-b200-48xl-16k-tt-lora"
+        ]
     }
 }

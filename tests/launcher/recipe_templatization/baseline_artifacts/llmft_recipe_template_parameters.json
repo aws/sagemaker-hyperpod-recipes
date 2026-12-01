@@ -225,7 +225,7 @@
                     "display_name": "Learning rate",
                     "hint": "Must be a value between {min} and {max}",
                     "control_type": "number_input",
-                    "step": 0.0001
+                    "step": 5e-07
                 },
                 "lr_scheduler": {
                     "type": "string",
@@ -661,7 +661,7 @@
                     "display_name": "Learning rate",
                     "hint": "Must be a value between {min} and {max}",
                     "control_type": "number_input",
-                    "step": 0.0001
+                    "step": 5e-07
                 },
                 "lr_scheduler": {
                     "type": "string",
@@ -1104,7 +1104,7 @@
                     "display_name": "Learning rate",
                     "hint": "Must be a value between {min} and {max}",
                     "control_type": "number_input",
-                    "step": 0.0001
+                    "step": 5e-07
                 },
                 "lr_scheduler": {
                     "type": "string",
@@ -1462,7 +1462,7 @@
                     "display_name": "Learning rate",
                     "hint": "Must be a value between {min} and {max}",
                     "control_type": "number_input",
-                    "step": 0.0001
+                    "step": 5e-07
                 },
                 "lr_scheduler": {
                     "type": "string",
@@ -1834,7 +1834,7 @@
                     "display_name": "Learning rate",
                     "hint": "Must be a value between {min} and {max}",
                     "control_type": "number_input",
-                    "step": 0.0001
+                    "step": 5e-07
                 },
                 "lr_scheduler": {
                     "type": "string",
