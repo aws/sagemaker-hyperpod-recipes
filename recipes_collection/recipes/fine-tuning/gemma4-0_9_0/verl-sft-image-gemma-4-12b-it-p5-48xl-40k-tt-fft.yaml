@@ -1,0 +1,317 @@
+display_name: Gemma 4 12B IT SFT Full Fine-Tuning (Image + Text) (verl 0.9) (40k)
+instance_types:
+- ml.p5.48xlarge
+run:
+  model_type: verl
+  name: verl-sft-gemma-4-12b-it-fft
+  results_dir: ${base_results_dir}/${.name}
+trainer:
+  devices: 8
+  num_nodes: 1
+training_config:
+  checkpoint:
+    _target_: verl.trainer.config.CheckpointConfig
+    load_contents:
+    - model
+    - optimizer
+    - extra
+    save_contents:
+    - model
+    - optimizer
+    - extra
+    - hf_model
+    save_only_adapter_if_lora: true
+  data:
+    apply_chat_template_kwargs: {}
+    assistant_eos_token: null
+    balance_dp_token: false
+    custom_cls:
+      name: null
+      path: null
+    enable_thinking_default: null
+    enable_thinking_key: enable_thinking
+    gemma4_sft_policy: null
+    ignore_input_ids_mismatch: false
+    image_max_soft_tokens: null
+    max_length: 40960
+    max_token_len_per_gpu: 40960
+    messages_key: messages
+    micro_batch_size_per_gpu: 1
+    num_workers: 4
+    pad_mode: no_padding
+    split_seed: null
+    supervision: final_assistant
+    tools_key: tools
+    train_batch_size: 32
+    train_files: null
+    train_max_samples: -1
+    train_val_split_ratio: 1.0
+    truncation: error
+    use_dynamic_bsz: true
+    use_shm: false
+    val_files: null
+    val_max_samples: -1
+  engine:
+    _target_: verl.workers.config.McoreEngineConfig
+    context_parallel_size: 1
+    dist_checkpointing_path: null
+    dist_checkpointing_prefix: ''
+    dist_ckpt_optim_fully_reshardable: false
+    distrib_optim_fully_reshardable_mem_efficient: false
+    dtype: bfloat16
+    dynamic_context_parallel: false
+    entropy_from_logits_chunk_size: 2048
+    entropy_from_logits_with_chunking: false
+    expert_model_parallel_size: 1
+    expert_tensor_parallel_size: 1
+    forward_only: false
+    full_determinism: false
+    grad_offload: false
+    max_seqlen_per_dp_cp_rank: null
+    micro_batch_size_per_gpu: 1
+    optimizer_offload: false
+    override_ddp_config:
+      overlap_grad_reduce: false
+      overlap_param_gather: false
+    override_mcore_model_config: {}
+    override_transformer_config:
+      attention_backend: local
+      attention_dropout: 0.0
+      attention_query_chunk_size: 512
+      calculate_per_token_loss: false
+      compact_vl_masks: true
+      freeze_audio_projection: true
+      freeze_language_model: false
+      freeze_vision_model: false
+      freeze_vision_projection: false
+      gradient_accumulation_fusion: false
+      hidden_dropout: 0.0
+      masked_softmax_fusion: false
+      out_of_place_attention_mask: true
+      output_chunk_size: 1024
+      pack_microbatch_records: true
+      recompute_decoder: true
+      recompute_granularity: null
+      recompute_method: null
+      recompute_modules:
+      - core_attn
+      recompute_num_layers: null
+      recompute_rmsnorm: true
+    pad_bshd_to_minibatch_max: false
+    pad_to_length: false
+    pad_to_length_bucket: 512
+    param_offload: false
+    peak_tflops: null
+    pipeline_model_parallel_size: 1
+    qat:
+      _target_: verl.workers.config.QATEngineConfig
+      activation_observer: null
+      enable: false
+      group_size: 16
+      ignore_patterns:
+      - lm_head
+      - '*mlp.gate'
+      mode: w4a16
+      quantization_config_path: null
+    router_replay:
+      _target_: verl.workers.config.EngineRouterReplayConfig
+      mode: disabled
+      record_file: null
+      replay_file: null
+    seed: 1234
+    sequence_parallel: false
+    strategy: megatron
+    tensor_model_parallel_size: 4
+    use_dist_checkpointing: true
+    use_distributed_optimizer: true
+    use_dynamic_bsz: true
+    use_mbridge: true
+    use_megatron_fsdp: false
+    use_remove_padding: false
+    vanilla_mbridge: false
+    virtual_pipeline_model_parallel_size: null
+  mlflow:
+    run_id: ''
+    tracking_uri: ''
+  model:
+    _target_: verl.workers.config.HFModelConfig
+    custom_chat_template: null
+    enable_activation_offload: false
+    enable_gradient_checkpointing: true
+    exclude_modules: null
+    external_lib: null
+    fused_kernel_options:
+      impl_backend: torch
+    generation_config_path: null
+    hf_config_path: null
+    is_saving_checkpoint_in_lora: false
+    lora:
+      a2a_experimental: false
+      adapter_path: null
+      alpha: 32
+      dropout: 0.0
+      dropout_position: pre
+      dtype: null
+      exclude_modules: []
+      freeze_language_model: true
+      freeze_vision_model: true
+      freeze_vision_projection: true
+      lora_A_init_method: xavier
+      lora_B_init_method: zero
+      merge: false
+      rank: 0
+      target_modules:
+      - linear_qkv
+      - linear_proj
+      - linear_fc1
+      - linear_fc2
+      type: lora
+    lora_adapter_path: null
+    lora_alpha: 0
+    lora_rank: 0
+    mtp:
+      _target_: verl.workers.config.MtpConfig
+      detach_encoder: false
+      enable: false
+      enable_rollout: false
+      enable_train: false
+      method: mtp
+      mtp_loss_scaling_factor: 0.1
+      num_speculative_tokens: 1
+      speculative_algorithm: EAGLE
+      speculative_eagle_topk: 1
+      speculative_num_draft_tokens: 4
+      speculative_num_steps: 3
+    override_config:
+      attn_implementation: sdpa
+    path: google/gemma-4-12B-it
+    target_modules: null
+    tiled_mlp:
+      enabled: false
+      num_shards: 4
+    tokenizer_path: null
+    trust_remote_code: false
+    use_fused_kernels: false
+    use_liger: false
+    use_remove_padding: false
+    use_shm: false
+  optim:
+    _target_: verl.workers.config.McoreOptimizerConfig
+    betas:
+    - 0.9
+    - 0.95
+    clip_grad: 1.0
+    exp_avg_dtype: fp32
+    exp_avg_sq_dtype: fp32
+    lr: 1.0e-05
+    lr_decay_steps: null
+    lr_decay_style: cosine
+    lr_warmup_init: 1.0e-06
+    lr_warmup_steps: -1
+    lr_warmup_steps_ratio: 0.1
+    lr_wsd_decay_steps: null
+    lr_wsd_decay_style: exponential
+    main_grads_dtype: fp32
+    min_lr: 1.0e-06
+    muon_coefficient_type: quintic
+    muon_extra_scale_factor: 1.0
+    muon_fp32_matmul_prec: medium
+    muon_match_adamw_update_rms: false
+    muon_momentum: 0.95
+    muon_nesterov: false
+    muon_num_ns_steps: 5
+    muon_scalar_optimizer: adam
+    muon_scale_mode: spectral
+    muon_split_qkv: true
+    muon_tp_mode: blockwise
+    optimizer: adam
+    override_optimizer_config:
+      adam_eps: 1.0e-08
+      decoupled_weight_decay: true
+    total_training_steps: -1
+    use_checkpoint_opt_param_scheduler: true
+    use_layer_wise_distributed_optimizer: false
+    use_precision_aware_optimizer: false
+    weight_decay: 0.01
+    weight_decay_incr_style: constant
+  profiler:
+    _target_: verl.utils.profiler.ProfilerConfig
+    all_ranks: false
+    enable: false
+    ranks: []
+    save_path: outputs/profile
+    tool: torch
+    tool_config:
+      npu:
+        _target_: verl.utils.profiler.config.NPUToolConfig
+        analysis: true
+        contents: []
+        discrete: false
+        level: level0
+        name: npu
+        profile_token_end: null
+        profile_token_start: null
+      nsys:
+        _target_: verl.utils.profiler.config.NsightToolConfig
+        discrete: ${oc.select:recipes.training_config.global_profiler.global_tool_config.nsys.discrete}
+        name: nsight
+      precision_debugger:
+        _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+        config_path: ${oc.select:recipes.training_config.global_profiler.global_tool_config.precision_debugger.config_path,null}
+        name: precision_debugger
+        stages: ${oc.select:recipes.training_config.global_profiler.global_tool_config.precision_debugger.stages,null}
+        steps: null
+      torch:
+        _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+        contents: []
+        discrete: false
+        name: torch
+        profile_token_end: null
+        profile_token_start: null
+        schedule:
+          _target_: verl.utils.profiler.config.TorchProfilerScheduleConfig
+          active: 0
+          repeat: 0
+          skip_first: 0
+          wait: 0
+          warmup: 0
+      torch_memory:
+        _target_: verl.utils.profiler.config.TorchMemoryToolConfig
+        name: torch_memory
+        stack_depth: ${oc.select:recipes.training_config.global_profiler.global_tool_config.torch_memory.stack_depth,32}
+        trace_alloc_max_entries: ${oc.select:recipes.training_config.global_profiler.global_tool_config.torch_memory.trace_alloc_max_entries,100000}
+  trainer:
+    balance_batch: true
+    default_hdfs_dir: null
+    default_local_dir: /opt/ml/model
+    device: cuda
+    experiment_name: gemma_4_12b_sft_megatron_fft
+    logger:
+    - console
+    - mlflow
+    - tensorboard
+    max_ckpt_to_keep: 3
+    merge_lora_on_final_save: false
+    n_gpus_per_node: 8
+    nnodes: 1
+    profile_interval:
+    - -1
+    - -1
+    project_name: verl_sft_gemma_4_12b
+    report_every: 1
+    require_complete_checkpoint: true
+    resume_from_path: null
+    resume_mode: auto
+    resume_strict_identity: false
+    save_freq: after_each_epoch
+    seed: 1234
+    stop_after: null
+    test_freq: after_each_epoch
+    total_epochs: 1
+    total_training_steps: null
+    training_mode: auto
+    val_before_train: false
+  trainer_callbacks:
+  - _target_: metering_callback.MeteringCallback
+    output_path: /opt/ml/metering
+version: 1.0.1

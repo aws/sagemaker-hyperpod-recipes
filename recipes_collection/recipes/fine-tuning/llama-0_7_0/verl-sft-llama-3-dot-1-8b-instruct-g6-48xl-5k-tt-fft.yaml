@@ -2,7 +2,6 @@ display_name: Llama 3.1 8B Instruct SFT Full Fine-Tuning (5k)
 instance_types:
 - ml.g5.48xlarge
 - ml.g6.48xlarge
-- ml.p5.48xlarge
 run:
   model_type: verl
   name: verl-sft-llama-3-dot-1-8b-instruct-fft
@@ -171,4 +170,4 @@ training_config:
   trainer_callbacks:
   - _target_: metering_callback.MeteringCallback
     output_path: /opt/ml/metering
-version: 1.0.6
+version: 1.0.8

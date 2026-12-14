@@ -159,6 +159,63 @@ data:
     assert bound_config["data"]["verl_config.yaml"]["data"]["shuffle"] is True
 
 
+def test_config_map_keeps_the_top_level_layout_of_the_pytorch_job_chart():
+    # The HyperPodPyTorchJob chart renders an empty "<recipe>_hydra.yaml" key followed by the recipe's own
+    # top-level keys; the training container reads training_config from the top level.
+    content = """\
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: training-config-{{name}}
+data:
+  config.yaml: |-
+    old_hydra.yaml: |-
+    run:
+      name: old
+    training_config:
+      data:
+        train_batch_size: {{global_batch_size}}
+  verl_config.yaml: |-
+    data:
+      train_batch_size: {{global_batch_size}}
+"""
+    configuration = {
+        "run": {"name": "compiled"},
+        "training_config": {"data": {"train_batch_size": "{{global_batch_size}}"}},
+    }
+    parameter_definitions = {"global_batch_size": {"type": "integer"}}
+
+    replaced = verl_eks._replace_config_map_configuration(content, configuration, parameter_definitions)
+    assert replaced is not None
+    assert "train_batch_size: {{global_batch_size}}" in replaced
+    bound = _parse_template(replaced.replace("{{global_batch_size}}", "128"))
+    config_document = yaml.safe_load(bound["data"]["config.yaml"])
+    assert list(config_document) == ["old_hydra.yaml", "run", "training_config"]
+    assert config_document["old_hydra.yaml"] == ""
+    assert config_document["run"]["name"] == "compiled"
+    assert config_document["training_config"]["data"]["train_batch_size"] == 128
+    assert yaml.safe_load(bound["data"]["verl_config.yaml"])["data"]["train_batch_size"] == 128
+
+
+def test_config_map_rejects_config_yaml_with_several_named_recipes():
+    content = """\
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: training-config-{{name}}
+data:
+  config.yaml: |-
+    first_hydra.yaml: |
+      run: {}
+    second_hydra.yaml: |
+      run: {}
+  verl_config.yaml: |-
+    data: {}
+"""
+    with pytest.raises(InvalidTarget, match="exactly one named recipe"):
+        verl_eks._replace_config_map_configuration(content, {"training_config": {}}, {})
+
+
 def test_non_ray_eks_compile_handles_unquoted_scalar_placeholders_without_helm(tmp_path, monkeypatch):
     helm = tmp_path / "helm"
     helm.write_text("test helm", encoding="utf-8")
@@ -348,6 +405,9 @@ def test_non_ray_eks_compiler_uses_hyperpod_pytorch_job():
     )
     assert "train_batch_size: {{global_batch_size}}" in config_map_content
     assert "train_batch_size: '{{global_batch_size}}'" not in config_map_content
+    # The training container reads training_config from the top level of /config/config.yaml.
+    config_document = _parse_template(_parse_template(config_map_content)["data"]["config.yaml"])
+    assert "training_config" in config_document
     assert "helm" not in compiled.target_artifact
     parameters = compiled.recipe_parameter_contract.parameters
     assert {"name", "namespace", "output_path"} <= set(parameters)

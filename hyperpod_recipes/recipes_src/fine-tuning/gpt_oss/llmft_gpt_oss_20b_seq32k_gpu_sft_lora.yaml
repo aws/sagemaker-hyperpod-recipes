@@ -1,0 +1,27 @@
+defaults:
+  - /hydra_config/llmft/default
+  - /hydra_config/llmft/model_config/gpt-oss-20b
+  - /hydra_config/llmft/peft/lora
+  - /hydra_config/llmft/algorithm/sft
+  - /hydra_config/llmft/datasets/default_sft
+  - /hydra_config/llmft/strategy/fsdp_peft
+  - _self_
+
+display_name: "GPT OSS 20B Supervised Fine-Tuning with LoRA on GPU, 32K sequence length"
+version: 1.0.0
+# 32K fits only on the 141 GB H200 GPUs; 80 GB GPUs run out of memory.
+instance_types: ['ml.p5en.48xlarge', 'ml.p5e.48xlarge']
+
+run:
+  name: openai-gpt-oss-20b
+
+training_config:
+  training_args:
+    max_len: 32768
+  model_config:
+    model_save_name: SageMaker/gpt-oss-20B-Instruct-Lora
+    peft_config:
+      target_parameters:
+        - mlp.experts.gate_up_proj
+        - mlp.experts.down_proj
+      lora_dropout: 0.00

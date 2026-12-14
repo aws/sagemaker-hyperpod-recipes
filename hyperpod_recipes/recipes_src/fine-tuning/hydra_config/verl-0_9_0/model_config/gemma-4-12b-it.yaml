@@ -1,0 +1,99 @@
+# @package recipes
+# Gemma 4 12B IT (gemma4_unified) image + text configuration for verl-0.9.0 (Megatron engine only).
+# Needs the hyperpod-recipes-verl-0-9-0 container, which carries the Gemma 4 multimodal Megatron
+# runtime and SFT data support that the Gemma-specific keys below rely on.
+training_config:
+  data:
+    micro_batch_size_per_gpu: 1
+    use_dynamic_bsz: true
+    # Images are decoded in 4 loader worker processes per rank, ahead of the training step.
+    num_workers: 4
+    # Fail on an over-long record instead of truncating it: truncation could drop image tokens.
+    truncation: error
+    supervision: final_assistant
+    image_max_soft_tokens: null
+    gemma4_sft_policy: null
+    assistant_eos_token: null
+    split_seed: null
+
+  model:
+    path: google/gemma-4-12B-it
+    trust_remote_code: false
+    use_liger: false
+    use_fused_kernels: false
+    use_remove_padding: false
+    generation_config_path: null
+    is_saving_checkpoint_in_lora: false
+    override_config:
+      attn_implementation: sdpa
+
+  engine:
+    strategy: megatron
+    tensor_model_parallel_size: 4
+    pipeline_model_parallel_size: 1
+    context_parallel_size: 1
+    expert_model_parallel_size: 1
+    expert_tensor_parallel_size: 1
+    # Tensor parallel without sequence parallel, with the local attention backend.
+    sequence_parallel: false
+    # With dist_checkpointing_path null the initial weights still load from HF; checkpoints save the
+    # model as Megatron dist shards (model/dist_ckpt/) so a resumed job restores them exactly.
+    use_dist_checkpointing: true
+    pad_bshd_to_minibatch_max: false
+    use_remove_padding: false
+    use_dynamic_bsz: true
+    micro_batch_size_per_gpu: 1
+    full_determinism: false
+    peak_tflops: null
+    override_ddp_config:
+      overlap_grad_reduce: false
+      overlap_param_gather: false
+    override_transformer_config:
+      attention_backend: local
+      gradient_accumulation_fusion: false
+      masked_softmax_fusion: false
+      calculate_per_token_loss: false
+      attention_dropout: 0.0
+      hidden_dropout: 0.0
+      freeze_language_model: false
+      freeze_vision_model: false
+      freeze_vision_projection: false
+      freeze_audio_projection: true
+      pack_microbatch_records: true
+      recompute_granularity: null
+      recompute_method: null
+      recompute_num_layers: null
+      recompute_decoder: true
+      recompute_rmsnorm: true
+      output_chunk_size: 1024
+
+  optim:
+    # The hyperpod-recipes-verl-0-9-0 container passes optim.betas to Megatron as
+    # adam_beta1/adam_beta2 (init_megatron_optim_config in verl/utils/megatron/optimizer.py).
+    betas: [0.9, 0.95]
+    lr: 1.0e-05
+    min_lr: 1.0e-06
+    lr_warmup_init: 1.0e-06
+    lr_decay_style: cosine
+    weight_decay: 0.01
+    clip_grad: 1.0
+    use_checkpoint_opt_param_scheduler: true
+    override_optimizer_config:
+      decoupled_weight_decay: true
+      adam_eps: 1.0e-08
+
+  checkpoint:
+    load_contents:
+      - model
+      - optimizer
+      - extra
+    save_only_adapter_if_lora: true
+
+  trainer:
+    seed: 1234
+    require_complete_checkpoint: true
+    resume_strict_identity: false
+    report_every: 1
+    training_mode: auto
+    val_before_train: false
+    stop_after: null

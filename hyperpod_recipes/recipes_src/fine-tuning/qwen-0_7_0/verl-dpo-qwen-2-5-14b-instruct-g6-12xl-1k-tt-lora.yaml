@@ -3,7 +3,7 @@ defaults:
   - _self_
 
 display_name: "Qwen 2.5 14B DPO LoRA Fine-Tuning (1k)"
-instance_types: ["ml.g6.12xlarge", "ml.g6e.12xlarge"]
+instance_types: ["ml.g6.12xlarge"]
 # 4 GPUs per node, not the 8 the base recipe assumes:
 # every instance listed above is a 4-GPU type.
 trainer:

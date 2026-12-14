@@ -1,0 +1,57 @@
+defaults:
+  - /hydra_config/verl-0_9_0/recipe/verl-sft-glm-5-dot-3-flash-fft
+  - _self_
+
+display_name: "GLM 5.3 Flash SFT Full Fine-Tuning (verl 0.9) (8k)"
+# For short rows (e.g. multi-turn tool calling), whose steps are dominated by the CPU optimizer rather than by
+# attention: on long rows use verl-sft-glm-5-dot-3-flash-p5en-48xl-64k-tt-fft instead. Named after the instance it
+# was measured on (4 x ml.p5e.48xlarge); ml.p5en.48xlarge has the same GPUs and host memory, and the 64k rung's
+# p5en measurement covers this length (rule 1 in scripts/enforce_recipe_instance_conventions.py).
+instance_types: ["ml.p5e.48xlarge", "ml.p5en.48xlarge"]
+
+# 4 nodes of 141 GB GPUs: TP8 x EP32 over 32 GPUs => DP4.
+trainer:
+  num_nodes: 4
+
+training_config:
+  data:
+    max_length: 8192
+    # Packed tokens per GPU per micro-batch: short rows pack many to a micro-batch.
+    max_token_len_per_gpu: 65536
+    # NOTE: The settings below were measured at batch 64 on padding-free packed rows.
+    train_batch_size: 64
+    # NOTE: No dataloader workers. Each epoch forks fresh ones while every rank holds the CPU-offloaded optimizer state, so copy-on-write under the Adam steps grows host memory at each epoch boundary: at this rung's offload 0.5 the second epoch's steps also ran slower (with no workers they didn't), and at full offload it OOM-killed the pod.
+    num_workers: 0
+
+  engine:
+    # NOTE: TP inside one node keeps TP's collectives on NVLink; at TP16 they cross nodes and some steps run far slower.
+    tensor_model_parallel_size: 8
+    # NOTE: EP32 kept: at this length TP8 alone removes the slow steps.
+    expert_model_parallel_size: 32
+    override_transformer_config:
+      # NOTE: TE fused token permute / unpermute.
+      moe_permute_fusion: true
+      # NOTE: Shared expert on a side stream under the dispatch.
+      moe_shared_expert_overlap: true
+      # NOTE: Expert weight grads overlap the dispatch backward; needs override_ddp_config.delay_wgrad_compute.
+      overlap_dispatch_backward_with_experts_wgrad: true
+      # NOTE: Layers 0-43 recomputed and layer 44 not.
+      recompute_method: block
+      recompute_num_layers: 44
+      # NOTE: The image's GLM-5.3-Flash DSA and KDA provider fields are on by default, so this recipe runs them without naming them; dsa_indexer_kpool_fused_scores is off by default and was not measured at this length.
+      # NOTE: megatron-core's CPU-offloaded optimizer races its d2h grad cast below offload 1.0 with the overlap on, as at the 0.5 below. On by default for GLM-5.3-Flash; set here so an image without the fix refuses the key at model build.
+      hybrid_optimizer_d2h_sync: true
+    override_ddp_config:
+      # NOTE: DDP side of overlap_dispatch_backward_with_experts_wgrad.
+      delay_wgrad_compute: true
+
+  optim:
+    # NOTE: lr 1e-6, not the base's 1e-5 (min_lr stays 1e-6, so lr is flat after warmup): at 1e-5, 3 FFT epochs on a long-document summarization set raised validation loss and regressed code and math benchmarks against the base model, with the base recipe as well.
+    lr: 1.0e-06
+    override_optimizer_config:
+      # NOTE: Half the optimizer state on the GPU, so half as much round-trips to the CPU each step. Needs hybrid_optimizer_d2h_sync above.
+      optimizer_offload_fraction: 0.5
+
+  trainer:
+    # Must equal trainer.num_nodes: this is the world size declared to verl.
+    nnodes: 4

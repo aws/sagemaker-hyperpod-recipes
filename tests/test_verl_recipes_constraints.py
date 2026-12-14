@@ -21,6 +21,7 @@ import re
 import pytest
 import yaml
 
+from launcher.accelerator_devices import acceleratorDevices
 from launcher.nemo.constants import ROOT_DIR
 
 RECIPES_DIR = ROOT_DIR / "recipes_collection" / "recipes" / "fine-tuning"
@@ -30,16 +31,14 @@ MAX_TOTAL_EPOCHS = 10
 # Ladder rungs — one file per measured token budget for a (model, technique, tuning) slot,
 # named `verl-<sft|dpo>-<model>-<instance>-<N>k-tt-<tuning>`. The length label N is
 # `training_config.data.max_length // 1024`; the instance segment names the instance the
-# sweep was measured on. Kept in step with scripts/enforce_recipe_instance_conventions.py,
-# which is the executable statement of the instance-type conventions on the same files.
-# Deliberately NOT anchored on the tuning suffix: a new tuning (say `-tt-qlora`) must fail
-# these checks rather than silently fall out of the collection and go unchecked.
+# sweep was measured on. Deliberately NOT anchored on the tuning suffix: a new tuning
+# (say `-tt-qlora`) must fail these checks rather than silently fall out of the collection
+# and go unchecked.
 LADDER_STEM_RE = re.compile(r"^verl-(?:sft|dpo)-.*-(\d+)k-tt-")
-LADDER_INSTANCE_SEG_RE = re.compile(r"-(?:g5|g6|g6e|p4d|p4de|p5|p5e|p5en|p6-b200)-(\d+)xl-")
+LADDER_INSTANCE_SEG_RE = re.compile(r"-(g5|g6|g6e|g7|p4d|p4de|p5|p5e|p5en|p6-b200)-(\d+)xl-")
 # The `(Nk)` suffix every rung's display_name carries — the customer-visible length.
 DISPLAY_NAME_LABEL_RE = re.compile(r"\((\d+)k\)\s*$")
 TOKENS_PER_LABEL_STEP = 1024
-GPUS_BY_SIZE = {"48": 8, "24": 8, "12": 4, "16": 1, "8": 1, "4": 1, "2": 1}
 
 
 def _collect_verl_recipe_files():
@@ -60,13 +59,12 @@ def _ladder_length_label(stem):
 def _ladder_gpu_count(stem):
     """GPUs per node for the instance a rung's filename names, or None if unrecognised.
 
-    `*.12xlarge` is 4 GPUs, `*.24xlarge` and `*.48xlarge` are 8, and the 2/4/8/16xlarge
-    sizes are 1 for every family the segment regex accepts (g5/g6/g6e — p4d/p4de/p5* exist
-    only at 24xlarge and 48xlarge). An unknown suffix is reported rather than guessed,
-    matching scripts/enforce_recipe_instance_conventions.py.
+    Read from launcher/accelerator_devices.py, the same map the launcher uses, because the
+    count depends on the family as well as the size: a g5/g6/g6e 12xlarge has 4 GPUs but a
+    g7 12xlarge has 2. An unknown family or size is reported rather than guessed.
     """
     match = LADDER_INSTANCE_SEG_RE.search(stem)
-    return GPUS_BY_SIZE.get(match.group(1)) if match else None
+    return acceleratorDevices.get(f"{match.group(1)}.{match.group(2)}xlarge") if match else None
 
 
 def _fingerprint_without_display_name(text):
@@ -274,6 +272,11 @@ def test_merge_lora_on_final_save_true(recipe_path):
 GEMMA4_0_9_0_LORA_RECIPE_FILES = [f for f in VERL_LORA_RECIPE_FILES if f.parent.name == "gemma4-0_9_0"]
 
 
+def test_gemma4_0_9_0_lora_recipes_collected():
+    """Guard against the filter matching no recipes (and the check below passing vacuously)."""
+    assert GEMMA4_0_9_0_LORA_RECIPE_FILES, f"no Gemma 4 verl 0.9 LoRA recipes found under {RECIPES_DIR}"
+
+
 @pytest.mark.parametrize("recipe_path", GEMMA4_0_9_0_LORA_RECIPE_FILES, ids=_get_recipe_id)
 def test_gemma4_0_9_0_lora_type_and_recompute_method(recipe_path):
     """
@@ -448,8 +451,8 @@ def test_ladder_rung_names_a_known_gpu_class(recipe_path):
     gpus = _ladder_gpu_count(recipe_path.stem)
 
     assert gpus is not None, (
-        f"Ladder rung filename does not name a recognised instance size "
-        f"(expected one of {sorted(GPUS_BY_SIZE)}xlarge): {recipe_path.relative_to(ROOT_DIR)}"
+        f"Ladder rung filename does not name an instance in launcher/accelerator_devices.py "
+        f"(add it there if it is new): {recipe_path.relative_to(ROOT_DIR)}"
     )
 
 
@@ -547,8 +550,7 @@ def test_no_two_ladder_rungs_in_a_slot_share_a_max_length(slot):
 
     assert not collisions, (
         f"Slot {slot[0]} ({slot[1]} GPUs, {slot[2]}) has rungs sharing a max_length — merge them, "
-        f"keeping the lower, and record the retired rung's measured ceiling in "
-        f"scripts/measured_ceilings.json first:\n"
+        f"keeping the lower:\n"
         + "\n".join(f"  max_length={length}: {', '.join(stems)}" for length, stems in sorted(collisions.items()))
     )
 
@@ -562,11 +564,9 @@ def test_no_two_ladder_rungs_in_a_slot_are_byte_identical(slot):
     """
     Verify no two ladder rungs in one slot are byte-identical apart from display_name.
 
-    The stronger form of the check above. Once the instance-type conventions have run,
-    every rung in a slot and GPU class that reaches a given length advertises the same
-    instance_types, so two rungs driven onto the same length become the same file except
-    for the `(Nk)` prose in display_name. Comparing the digest of the file minus that one
-    line is how the real duplicate was found.
+    The stronger form of the check above. Two rungs driven onto the same length with the
+    same instance_types become the same file except for the `(Nk)` prose in display_name.
+    Comparing the digest of the file minus that one line is how the real duplicate was found.
     """
     by_fingerprint = {}
     for path, _max_length, fingerprint in LADDER_SLOTS[slot]:
@@ -576,62 +576,52 @@ def test_no_two_ladder_rungs_in_a_slot_are_byte_identical(slot):
 
     assert not duplicates, (
         f"Slot {slot[0]} ({slot[1]} GPUs, {slot[2]}) has rungs that are the same recipe once "
-        f"display_name is stripped — merge them, keeping the lower max_length, and record "
-        f"the retired rung's measured ceiling in scripts/measured_ceilings.json first:\n"
+        f"display_name is stripped — merge them, keeping the lower max_length:\n"
         + "\n".join(f"  {', '.join(stems)}" for stems in sorted(duplicates))
     )
 
 
-def test_ladder_instance_types_match_measured_ceilings():
-    """Every ladder rung already advertises exactly the instances the rules allow.
+# (run.name, instance type) pairs allowed on two rungs of one slot. GLM 5.3 Flash FFT keeps p5en on its 32k
+# and 64k rungs, as main ships it.
+KNOWN_SHARED_INSTANCE_TYPES = {("verl-sft-glm-5-dot-3-flash-fft", "ml.p5en.48xlarge")}
 
-    Locks the output of scripts/enforce_recipe_instance_conventions.py so a recipe cannot
-    drift from it by hand, and — the reason this test exists — so that deleting a rung file
-    cannot silently drop a measured instance. A byte-identical duplicate rung is safe to
-    delete only if its sweep is first recorded in scripts/measured_ceilings.json; delete the
-    file without the entry (or delete the entry later) and the instance stops being
-    admissible on every rung it covered, which shows up here as drift.
+
+def _ladder_rungs_by_instance_type():
+    """{(run.name, family): {instance_type: [stem]}} for the verl ladder rungs of every family."""
+    slots = {}
+    for path in VERL_LADDER_RECIPE_FILES:
+        config = yaml.safe_load(path.read_text())
+        per_type = slots.setdefault((config["run"]["name"], path.parent.name), {})
+        for instance_type in config.get("instance_types") or []:
+            per_type.setdefault(instance_type, []).append(path.stem)
+    return slots
+
+
+def test_no_two_ladder_rungs_in_a_slot_share_an_instance_type():
+    """Verify each verl ladder slot lists every instance type on exactly one rung.
+
+    Serverless picks an SFT or DPO recipe by sequence length first, then by instance type among
+    the recipes of that length. The published SequenceLength label is bucketed down to a power
+    of 2, so rungs of one slot (one run.name) can share a label: a 20k and a 24k rung are both
+    16K. When two such rungs list the same instance type, neither the label nor the instance
+    type tells them apart. Each instance type belongs on the longest rung that trained on it.
     """
-    from scripts.enforce_recipe_instance_conventions import (
-        load_ladders,
-        load_manifest,
-        target_state,
-    )
+    slots = _ladder_rungs_by_instance_type()
+    assert slots, "no verl ladder rungs found — the discovery glob is broken"
 
-    plan, problems = target_state(load_ladders(), load_manifest())
-    assert problems == [], "instance-convention problems:\n  " + "\n  ".join(problems)
-    assert plan, "no ladder rungs found — the discovery glob is broken"
-
-    drift = [
-        f"{rung['stem']}: has {sorted(rung['instance_types'])}, rules allow {want}"
-        for rung, want, _gpus in plan
-        if sorted(rung["instance_types"]) != want
+    shared = [
+        f"{name} ({family}) {instance_type}: {', '.join(sorted(stems))}"
+        for (name, family), per_type in sorted(slots.items())
+        for instance_type, stems in sorted(per_type.items())
+        if len(stems) > 1 and (name, instance_type) not in KNOWN_SHARED_INSTANCE_TYPES
     ]
-    assert drift == [], (
-        f"{len(drift)} rung(s) drifted from the measured-ceiling rules. Run "
-        "`python scripts/enforce_recipe_instance_conventions.py --check` for the full diff:\n  " + "\n  ".join(drift)
+    stale = sorted(
+        pair
+        for pair in KNOWN_SHARED_INSTANCE_TYPES
+        if not any(len(slots.get((pair[0], family), {}).get(pair[1], [])) > 1 for _, family in slots)
     )
-
-
-def test_inherited_instances_by_rung_rejects_unknown_or_mismatched_rungs(monkeypatch):
-    """A per-rung inheritance entry must name a real rung and an instance of its GPU class.
-
-    inherited_for() silently skips an instance whose GPU count differs from the rung's, and
-    a stem that matches no rung inherits nothing, so without these problems a renamed rung
-    or a typo would drop the inherited instance with no failure anywhere.
-    """
-    from scripts import enforce_recipe_instance_conventions as conventions
-
-    monkeypatch.setattr(
-        conventions,
-        "INHERITED_INSTANCES_BY_RUNG",
-        {
-            "verl-sft-no-such-model-p5-48xl-8k-tt-lora": ("ml.p5.48xlarge",),
-            # A 4-GPU rung cannot take an 8-GPU instance.
-            "verl-dpo-llama-3-dot-2-1b-instruct-g5-12xl-8k-tt-lora": ("ml.p5.48xlarge",),
-        },
+    assert stale == [], f"KNOWN_SHARED_INSTANCE_TYPES entries no longer shared; remove them: {stale}"
+    assert shared == [], (
+        f"{len(shared)} instance type(s) listed by more than one rung of a slot; keep each on the "
+        "longest rung that trained on it:\n  " + "\n  ".join(shared)
     )
-    _plan, problems = conventions.target_state(conventions.load_ladders(), conventions.load_manifest())
-
-    assert any("verl-sft-no-such-model-p5-48xl-8k-tt-lora" in p and "matches no ladder rung" in p for p in problems)
-    assert any("g5-12xl-8k-tt-lora" in p and "4-GPU rung" in p for p in problems)

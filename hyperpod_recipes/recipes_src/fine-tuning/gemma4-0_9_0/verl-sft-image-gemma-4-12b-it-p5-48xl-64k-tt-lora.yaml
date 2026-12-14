@@ -1,0 +1,20 @@
+defaults:
+  - /hydra_config/verl-0_9_0/recipe/verl-sft-gemma-4-12b-it-lora
+  - _self_
+
+display_name: "Gemma 4 12B IT SFT LoRA Fine-Tuning (Image + Text) (verl 0.9) (64k)"
+instance_types: ["ml.p5.48xlarge"]
+
+training_config:
+  data:
+    # 65,536 fits one ml.p5.48xlarge with about 5 GiB of headroom per GPU; 80K is estimated not to fit.
+    max_length: 65536
+    # Packed tokens per GPU per micro-batch.
+    max_token_len_per_gpu: 65536
+
+  engine:
+    override_transformer_config:
+      # Long-sequence memory settings: chunked attention queries and compact, out-of-place VL masks.
+      attention_query_chunk_size: 512
+      compact_vl_masks: true
+      out_of_place_attention_mask: true

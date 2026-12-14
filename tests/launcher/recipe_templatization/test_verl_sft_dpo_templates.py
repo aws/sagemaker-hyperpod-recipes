@@ -34,9 +34,8 @@ This module pins three things:
 2. Every verl SFT/DPO recipe under ``nemotron-0_7_0/`` or ``glm-0_9_0/``, and every Megatron-engine
    Gemma 4 image recipe (``gemma4-0_9_0/verl-sft-image-*``), uses a Nemotron template,
    and every other verl SFT/DPO recipe uses a default template. GRPO routing is unchanged.
-3. Only the verl SFT/DPO recipes of the Llama 3.x, DeepSeek R1 distill, Qwen 2.5 and Qwen 3 models
-   in ``POW2_CAP_MODELS`` publish the power-of-2 length cap, and the count per (technique, model) is
-   pinned.
+3. The GLM 8K FFT profile and the SFT/DPO models in ``POW2_CAP_MODELS`` publish a power-of-2
+   length cap. The count per (technique, model) is pinned for the model-wide rules.
 """
 
 import json
@@ -92,7 +91,7 @@ NEMOTRON_DIR = "fine-tuning/nemotron-0_7_0/"
 # The Megatron-engine recipes, routed to the Nemotron templates by engine.strategy, not by path.
 # Only gemma4-0_9_0's image recipes are listed, so FSDP text recipes (verl-sft-gemma-4-*), if added,
 # stay on the default templates.
-MEGATRON_ENGINE_PREFIXES = ()
+MEGATRON_ENGINE_PREFIXES = ("fine-tuning/glm-0_9_0/", "fine-tuning/gemma4-0_9_0/verl-sft-image-gemma-4-")
 
 
 def _without_default_only_descriptions(override_parameters):
@@ -192,6 +191,13 @@ class TestNemotronTemplateIsDefaultWithoutLlmftFields:
         ("fine-tuning/nemotron-0_7_0/verl-sft-nemotron-3-nano-30b-fft", "sft_fft" + SUFFIX),
         ("fine-tuning/nemotron-0_7_0/verl-dpo-nemotron-3-super-120b-lora", "dpo" + SUFFIX),
         ("fine-tuning/nemotron-0_7_0/verl-dpo-nemotron-3-5-lightning-30b-fft", "dpo_fft" + SUFFIX),
+        # So do the Megatron-engine GLM recipes.
+        ("fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-p5-48xl-29k-tt-lora", "sft" + SUFFIX),
+        ("fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-p5en-48xl-64k-tt-fft", "sft_fft" + SUFFIX),
+        ("fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-p5e-48xl-8k-tt-fft", "sft_fft" + SUFFIX),
+        # And the Megatron-engine Gemma 4 verl 0.9 recipes.
+        ("fine-tuning/gemma4-0_9_0/verl-sft-image-gemma-4-12b-it-p5-48xl-40k-tt-fft", "sft_fft" + SUFFIX),
+        ("fine-tuning/gemma4-0_9_0/verl-sft-image-gemma-4-12b-it-p5-48xl-64k-tt-lora", "sft" + SUFFIX),
         # GRPO routing is unchanged, Nemotron included.
         ("fine-tuning/nemotron-0_7_0/verl-grpo-rlvr-nemotron-3-nano-30b-lora", "grpo_rlvr"),
         ("fine-tuning/nemotron-0_7_0/verl-grpo-rlaif-nemotron-3-nano-30b-fft", "grpo_rlaif_fft"),
@@ -199,7 +205,58 @@ class TestNemotronTemplateIsDefaultWithoutLlmftFields:
 )
 def test_template_routing(processor, templates, recipe, expected_key):
     selected = processor.get_recipe_template({}, templates, recipe)
-    assert selected is templates[expected_key]
+    assert selected == _expected_template(templates, expected_key, recipe)
+
+
+def _expected_template(templates, key, rel):
+    """The template a recipe gets: verl 0.9 Megatron recipes also write lora_rank/lora_alpha to model.lora.*."""
+    if rel.startswith(MEGATRON_ENGINE_PREFIXES):
+        return VerlRecipeTemplateProcessor._mirror_lora_overrides_for_verl_0_9_0_megatron(templates[key])
+    return templates[key]
+
+
+@pytest.mark.parametrize(
+    "recipe",
+    [
+        "fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-p5-48xl-29k-tt-lora",
+        "fine-tuning/gemma4-0_9_0/verl-sft-image-gemma-4-12b-it-p5-48xl-64k-tt-lora",
+    ],
+)
+def test_verl_0_9_megatron_lora_overrides_land_on_flat_and_nested_keys(processor, templates, recipe):
+    """verl 0.9's Megatron engine reads model.lora.*, and its training-mode check needs the flat keys equal."""
+    entries = _flatten(processor.get_recipe_template({}, templates, recipe)["recipe_template"])
+
+    for flat, nested, placeholder in (
+        ("lora_rank", "rank", "{{lora_rank}}"),
+        ("lora_alpha", "alpha", "{{lora_alpha}}"),
+    ):
+        assert entries[f"training_config.model.{flat}"] == placeholder
+        assert entries[f"training_config.model.lora.{nested}"] == placeholder
+
+
+@pytest.mark.parametrize(
+    "recipe, rank, alpha",
+    [
+        ("fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-p5-48xl-29k-tt-lora", 128, 32),
+        ("fine-tuning/gemma4-0_9_0/verl-sft-image-gemma-4-12b-it-p5-48xl-64k-tt-lora", 32, 64),
+    ],
+)
+def test_verl_0_9_megatron_lora_recipe_renders_overrides_on_both_keys(recipe, rank, alpha):
+    """The rendered recipe carries the rank/alpha placeholders at the flat and nested keys, with the recipe defaults."""
+    source = yaml.safe_load((RECIPES_DIR / f"{recipe}.yaml").read_text())
+    proc = VerlRecipeTemplateProcessor(staging_cfg=source, platform="sm_jobs")
+    model = proc.process_recipe(recipe_file_path=recipe)["training_config"]["model"]
+
+    assert (model["lora_rank"], model["lora_alpha"]) == ("{{lora_rank}}", "{{lora_alpha}}")
+    assert (model["lora"]["rank"], model["lora"]["alpha"]) == ("{{lora_rank}}", "{{lora_alpha}}")
+    params = proc.recipe_override_parameters
+    assert (params["lora_rank"]["default"], params["lora_alpha"]["default"]) == (rank, alpha)
+
+
+def test_shared_nemotron_templates_keep_only_the_flat_lora_keys(templates):
+    """The verl 0.7 Nemotron recipes share these templates; only verl 0.9 Megatron recipes get model.lora.*."""
+    for key in ("sft" + SUFFIX, "dpo" + SUFFIX):
+        assert "lora" not in templates[key]["recipe_template"]["training_config"]["model"]
 
 
 def _sft_dpo_key(recipe_path: Path):
@@ -216,7 +273,7 @@ def _sft_dpo_key(recipe_path: Path):
 # Verl SFT/DPO recipes in recipes_collection routed to the Nemotron templates, per template key
 # (Nemotron, then the Megatron-engine GLM, then Gemma 4 verl 0.9 image recipes). A routed recipe added
 # or removed changes a count, so the change is deliberate.
-EXPECTED_NEMOTRON_ROUTED_COUNTS = {"sft": 4, "sft_fft": 3, "dpo": 4, "dpo_fft": 3}
+EXPECTED_NEMOTRON_ROUTED_COUNTS = {"sft": 4 + 1 + 1, "sft_fft": 3 + 3 + 1, "dpo": 4, "dpo_fft": 3}
 
 
 def test_routed_sets(processor, templates):
@@ -232,7 +289,7 @@ def test_routed_sets(processor, templates):
         selected = processor.get_recipe_template({}, templates, rel)
         is_nemotron = rel.startswith((NEMOTRON_DIR, *MEGATRON_ENGINE_PREFIXES))
         expected = base_key + SUFFIX if is_nemotron else base_key
-        if selected is not templates[expected]:
+        if selected != _expected_template(templates, expected, rel):
             wrong.append(f"{rel}: expected {expected}")
         if is_nemotron:
             nemotron_counts[base_key] += 1
@@ -255,7 +312,7 @@ def test_grpo_llama_recipe_not_capped():
     assert not VerlRecipeTemplateProcessor._uses_pow2_length_cap("verl-grpo-rlaif-llama-3-dot-1-8b-instruct-lora")
 
 
-# The only models whose verl SFT/DPO recipes publish the power-of-2 length cap. Written out again
+# Models with a family-wide power-of-2 length cap for verl SFT/DPO. Written out again
 # rather than read from the processor, so widening the processor's prefixes fails here until this
 # list is updated too.
 POW2_CAP_MODELS = (
@@ -284,46 +341,46 @@ POW2_CAP_RECIPE_DIRS = ("fine-tuning/llama-0_7_0/", "fine-tuning/deepseek-0_7_0/
 # Recipes in recipes_collection that publish the power-of-2 cap, per (technique, model). A recipe
 # added for one of these models changes a count, so adding it is a deliberate change.
 EXPECTED_POW2_CAP_RECIPE_COUNTS = {
-    ("sft", "llama-3-dot-2-1b-instruct"): 11,
+    ("sft", "llama-3-dot-2-1b-instruct"): 9,
     ("sft", "llama-3-dot-2-3b-instruct"): 10,
     ("sft", "llama-3-dot-1-8b-instruct"): 7,
     ("sft", "llama-3-dot-3-70b-instruct"): 2,
-    ("dpo", "llama-3-dot-2-1b-instruct"): 9,
+    ("dpo", "llama-3-dot-2-1b-instruct"): 8,
     ("dpo", "llama-3-dot-2-3b-instruct"): 7,
     ("dpo", "llama-3-dot-1-8b-instruct"): 6,
     ("dpo", "llama-3-dot-3-70b-instruct"): 2,
     ("sft", "deepseek-r1-distilled-llama-8b"): 7,
     ("sft", "deepseek-r1-distilled-llama-70b"): 2,
     ("sft", "deepseek-r1-distilled-qwen-1-dot-5b"): 8,  # includes the 8-GPU g6-48xl-11k-tt-fft rung
-    ("sft", "deepseek-r1-distilled-qwen-7b"): 8,
-    ("sft", "deepseek-r1-distilled-qwen-14b"): 6,
-    ("sft", "deepseek-r1-distilled-qwen-32b"): 6,
-    ("dpo", "deepseek-r1-distilled-llama-8b"): 8,
+    ("sft", "deepseek-r1-distilled-qwen-7b"): 7,
+    ("sft", "deepseek-r1-distilled-qwen-14b"): 5,
+    ("sft", "deepseek-r1-distilled-qwen-32b"): 5,
+    ("dpo", "deepseek-r1-distilled-llama-8b"): 7,
     ("dpo", "deepseek-r1-distilled-llama-70b"): 2,
-    ("dpo", "deepseek-r1-distilled-qwen-1-dot-5b"): 7,
-    ("dpo", "deepseek-r1-distilled-qwen-7b"): 11,
-    ("dpo", "deepseek-r1-distilled-qwen-14b"): 6,
-    ("dpo", "deepseek-r1-distilled-qwen-32b"): 6,
+    ("dpo", "deepseek-r1-distilled-qwen-1-dot-5b"): 6,
+    ("dpo", "deepseek-r1-distilled-qwen-7b"): 8,
+    ("dpo", "deepseek-r1-distilled-qwen-14b"): 5,
+    ("dpo", "deepseek-r1-distilled-qwen-32b"): 5,
     ("sft", "qwen-2-5-7b-instruct"): 4,
-    ("sft", "qwen-2-5-14b-instruct"): 6,
+    ("sft", "qwen-2-5-14b-instruct"): 5,
     ("sft", "qwen-2-5-32b-instruct"): 2,
     ("sft", "qwen-2-5-72b-instruct"): 3,
-    ("sft", "qwen-3-0-dot-6b"): 7,
-    ("sft", "qwen-3-1-dot-7b"): 6,
-    ("sft", "qwen-3-4b"): 6,  # includes the single-GPU g5-2xl-4k-tt-lora rung
+    ("sft", "qwen-3-0-dot-6b"): 6,
+    ("sft", "qwen-3-1-dot-7b"): 5,
+    ("sft", "qwen-3-4b"): 7,  # includes the single-GPU g5-2xl-4k and 2-GPU g7-12xl-14k LoRA rungs
     ("sft", "qwen-3-8b"): 6,
     ("sft", "qwen-3-14b"): 8,
     ("sft", "qwen-3-32b"): 3,
-    ("dpo", "qwen-2-5-7b-instruct"): 5,
+    ("dpo", "qwen-2-5-7b-instruct"): 4,
     ("dpo", "qwen-2-5-14b-instruct"): 6,
     ("dpo", "qwen-2-5-32b-instruct"): 5,
     ("dpo", "qwen-2-5-72b-instruct"): 2,
     ("dpo", "qwen-3-0-dot-6b"): 7,
     ("dpo", "qwen-3-1-dot-7b"): 5,
-    ("dpo", "qwen-3-4b"): 9,
+    ("dpo", "qwen-3-4b"): 8,
     ("dpo", "qwen-3-8b"): 4,
-    ("dpo", "qwen-3-14b"): 7,
-    ("dpo", "qwen-3-32b"): 4,
+    ("dpo", "qwen-3-14b"): 6,
+    ("dpo", "qwen-3-32b"): 3,
 }
 
 
@@ -335,12 +392,16 @@ def _pow2_cap_slot(stem):
     return None
 
 
-def test_only_the_pow2_cap_models_are_capped():
+def test_only_the_expected_recipes_are_capped():
     capped = {
         path.relative_to(RECIPES_DIR).as_posix(): path.stem
         for path in RECIPES_DIR.rglob("*.yaml")
         if VerlRecipeTemplateProcessor._uses_pow2_length_cap(path.stem)
     }
+    # Only this GLM profile opts in. The remaining entries follow model-wide rules.
+    glm_8k = "fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-p5e-48xl-8k-tt-fft.yaml"
+    assert glm_8k in capped
+    del capped[glm_8k]
     outside = sorted(rel for rel in capped if not rel.startswith(POW2_CAP_RECIPE_DIRS))
     assert not outside, f"recipes outside {POW2_CAP_RECIPE_DIRS} get the power-of-2 cap: {outside}"
     other_models = sorted(stem for stem in capped.values() if _pow2_cap_slot(stem) is None)

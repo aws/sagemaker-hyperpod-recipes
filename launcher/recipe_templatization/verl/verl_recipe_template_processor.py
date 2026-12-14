@@ -112,7 +112,10 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
 
         if template_key in template:
             if self._is_verl_0_9_0_recipe(recipe_file_path):
-                return self._relocate_reward_kwargs_for_verl_0_9_0(template[template_key])
+                template_entry = self._relocate_reward_kwargs_for_verl_0_9_0(template[template_key])
+                if self._is_megatron_engine_recipe(recipe_cfg):
+                    template_entry = self._mirror_lora_overrides_for_verl_0_9_0_megatron(template_entry)
+                return template_entry
             return template[template_key]
 
         raise ValueError(f"Invalid VERL template key: {template_key}")
@@ -144,6 +147,22 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
         training_config.setdefault("reward", {})["reward_kwargs"] = copy.deepcopy(reward_kwargs)
         return relocated
 
+    @staticmethod
+    def _mirror_lora_overrides_for_verl_0_9_0_megatron(template_entry: dict) -> dict:
+        """Return a copy of the template that also writes lora_rank/lora_alpha to model.lora.rank/alpha.
+
+        verl 0.9's Megatron engine builds the adapter from model.lora.*; the flat model.lora_rank/lora_alpha
+        are FSDP keys. Writing both keeps them equal, which verl 0.9's Megatron training-mode check requires.
+        """
+        model = template_entry.get("recipe_template", {}).get("training_config", {}).get("model", {})
+        nested = {key: model[flat] for flat, key in (("lora_rank", "rank"), ("lora_alpha", "alpha")) if flat in model}
+        if not nested:
+            return template_entry
+
+        mirrored = copy.deepcopy(template_entry)
+        mirrored["recipe_template"]["training_config"]["model"].setdefault("lora", {}).update(nested)
+        return mirrored
+
     # The sft/sft_fft/dpo/dpo_fft templates expose the llmft override names (logging_steps,
     # generation_cfg, gradient_clipping, seed, ...), so a customer job spec written for an llmft
     # recipe is still accepted by the verl recipe replacing it. A recipe that lacks one of those
@@ -174,10 +193,9 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
         return cls._is_nemotron_recipe(recipe_file_path) or cls._is_megatron_engine_recipe(recipe_cfg)
 
     # verl SFT/DPO recipes that replace an llmft recipe on JumpStart publish one power-of-2
-    # length (_pow2_length_cap) instead of their raw token budget. The prefixes name each
-    # model whose recipes do, so any other model, including a new Llama 3.x one, keeps the
-    # raw budget until it is added here. test_verl_sft_dpo_templates.py pins the recipes
-    # these prefixes select.
+    # length (_pow2_length_cap) instead of their raw token budget. These prefixes opt in
+    # all SFT or DPO profiles of each named model. test_verl_sft_dpo_templates.py pins
+    # the recipes they select.
     POW2_LENGTH_CAP_RECIPE_PREFIXES = (
         "verl-sft-llama-3-dot-2-1b-instruct-",
         "verl-sft-llama-3-dot-2-3b-instruct-",
@@ -224,15 +242,18 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
     @classmethod
     def _uses_pow2_length_cap(cls, recipe_file_name: str) -> bool:
         """True if the recipe publishes a power-of-2 length (_pow2_length_cap)."""
-        return recipe_file_name.lower().startswith(cls.POW2_LENGTH_CAP_RECIPE_PREFIXES)
+        name = recipe_file_name.lower()
+        # The GLM 8K recipe packs multiple short sequences into a 64K micro-batch.
+        return name == "verl-sft-glm-5-dot-3-flash-p5e-48xl-8k-tt-fft" or name.startswith(
+            cls.POW2_LENGTH_CAP_RECIPE_PREFIXES
+        )
 
     def _pow2_length_cap(self, recipe_file_name: str, recipe_cfg) -> Optional[int]:
-        """The power-of-2 length a POW2_LENGTH_CAP_RECIPE_PREFIXES recipe publishes, or None for any other recipe.
+        """The per-sequence length published by a capped recipe, or None for other recipes.
 
-        JumpStart offers one of these recipes per (model, technique, PEFT) in place of an
-        llmft recipe, and the length it offers must be a power of 2. So instead of the raw
-        token budget every other verl recipe publishes, the length params' default and max
-        and the SequenceLength label are all the largest power of 2 <= data.max_length.
+        JumpStart replacements for llmft recipes require a power-of-2 length. The GLM
+        8K profile also uses data.max_length to limit each sequence within a packed batch.
+        Both publish the largest power of 2 <= data.max_length.
 
         For DPO, data.max_length is per sequence: verl packs the chosen and the rejected
         sequence into one sample, so the pair must fit max_token_len_per_gpu. The cap
@@ -409,7 +430,7 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
         # params' override `max` (set to the exact budget in get_additional_data), NOT
         # this bucketed label -- so the enforced cap is the true budget even when the
         # label floors below it (e.g. budget 24576 -> label "16K", override max 24576).
-        # The POW2_LENGTH_CAP_RECIPE_PREFIXES recipes are the exception: their label,
+        # Recipes selected by _uses_pow2_length_cap are the exception: their label,
         # default and max are one power-of-2 length (_pow2_length_cap).
         context_length = self._pow2_length_cap(recipe_file_name, recipe_cfg)
         if context_length is None:
@@ -553,7 +574,7 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
     # enum by format_sequence_length(); that label is display / recipe-selection only
     # and is never the enforced ceiling.
     #
-    # The POW2_LENGTH_CAP_RECIPE_PREFIXES recipes are the one exception to all of the
+    # The recipes selected by _uses_pow2_length_cap are the one exception to all of the
     # above: they publish a single power-of-2 length as default, max and label alike
     # (_pow2_length_cap), so their default is lowered to it rather than rejected.
     _CONTEXT_LENGTH_BOUND_PARAMS = ("max_prompt_length", "max_response_length", "dataset_max_len")
@@ -647,7 +668,7 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
     def _apply_length_bounds(self, override_params: dict, recipe_file_path: str) -> bool:
         """Set each length param's `max` from the recipe.
 
-        POW2_LENGTH_CAP_RECIPE_PREFIXES recipes are capped at their power-of-2 length
+        Recipes selected by _uses_pow2_length_cap are capped at their power-of-2 length
         (_pow2_length_cap). dataset_max_len's default becomes the cap too, so a job that
         leaves it unset trains at that length; max_response_length keeps its default unless
         it is above the cap.

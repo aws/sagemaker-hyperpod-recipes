@@ -1,7 +1,6 @@
 display_name: Qwen 3 14B SFT LoRA Fine-Tuning (5k)
 instance_types:
 - ml.g6.12xlarge
-- ml.g6e.12xlarge
 run:
   model_type: verl
   name: verl-sft-qwen-3-14b-lora
@@ -171,4 +170,4 @@ training_config:
   trainer_callbacks:
   - _target_: metering_callback.MeteringCallback
     output_path: /opt/ml/metering
-version: 1.0.6
+version: 1.0.8
