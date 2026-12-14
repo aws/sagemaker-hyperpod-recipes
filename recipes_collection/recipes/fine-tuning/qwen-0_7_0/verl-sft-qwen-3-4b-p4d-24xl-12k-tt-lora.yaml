@@ -1,8 +1,7 @@
 display_name: Qwen 3 4B SFT LoRA Fine-Tuning (12k)
 instance_types:
 - ml.p4d.24xlarge
-- ml.p4de.24xlarge
-- ml.p5.48xlarge
+- ml.g7.48xlarge
 run:
   model_type: verl
   name: verl-sft-qwen-3-4b-lora
@@ -172,4 +171,4 @@ training_config:
   trainer_callbacks:
   - _target_: metering_callback.MeteringCallback
     output_path: /opt/ml/metering
-version: 1.0.6
+version: 1.0.9

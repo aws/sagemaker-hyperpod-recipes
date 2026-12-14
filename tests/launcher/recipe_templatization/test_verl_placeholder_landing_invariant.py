@@ -42,7 +42,7 @@ TEMPLATE_PATH = REPO_ROOT / "launcher" / "recipe_templatization" / "verl" / "ver
 PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 # Families whose recipes carry every llmft key, so every placeholder must land.
-FULL_LANDING_DIRS = ("llama-0_7_0", "deepseek-0_7_0", "nemotron-0_7_0")
+FULL_LANDING_DIRS = ("llama-0_7_0", "deepseek-0_7_0", "nemotron-0_7_0", "glm-0_9_0")
 # Megatron-engine Gemma 4 verl 0.9 image recipes, which use the *_nemotron templates. Matched by name,
 # not by directory, so FSDP text recipes added to gemma4-0_9_0 later stay on the default templates.
 FULL_LANDING_IMAGE_PREFIXES = ("verl-sft-image-gemma-4-",)

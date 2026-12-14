@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Enforce the two instance-type conventions on the per-length verl recipes.
 
+WARNING: RULE 1 below contradicts the one-rung-per-instance-type rule that
+tests/test_verl_recipes_constraints.py::test_no_two_ladder_rungs_in_a_slot_share_an_instance_type
+enforces on every verl ladder. Running --apply copies instance types back onto longer
+rungs and that test then fails. Do not run --apply until this script is removed or rewritten.
+
 These recipes come in "ladders": one file per measured `max_token_len_per_gpu` ceiling for
 a (model, technique, tuning) slot, named after the instance the sweep measured
 (`…-g6-48xl-15k-tt-fft`). Two rules govern which instances a rung may advertise.
@@ -197,6 +202,17 @@ INHERITED_INSTANCES_BY_RUNG = {
     # p4de has the same eight A100 GPUs as p4d with 80 GB per GPU instead of 40 GB, and this
     # rung lists p4d at its own max_length, so p4de cannot run out of memory there.
     "verl-dpo-llama-3-dot-2-1b-instruct-p4d-24xl-6k-tt-fft": ("ml.p4de.24xlarge",),
+    # GLM-5.3-Flash 64k FFT runs on both H200 instances: ml.p5e.48xlarge and ml.p5en.48xlarge have
+    # the same GPUs (141 GB) and 2 TiB host memory. Its file name carries p5en, which it was first
+    # measured on; it was also measured on 4 x p5e. (The 8k rung needs no entry: rule 1 lists p5en
+    # there from this rung's 65,536.)
+    "verl-sft-glm-5-dot-3-flash-p5en-48xl-64k-tt-fft": ("ml.p5e.48xlarge",),
+    # Qwen 3.6 and Qwen 3.8 27B 32k LoRA ran 30 steps on serverless training with
+    # ml.p5en.48xlarge and ml.p5e.48xlarge offered, peaking at 99.3 GB and 97.0 GB per GPU.
+    # The job logs do not say which of the two was picked. Both have the same H200 GPUs
+    # (141 GB) and 2 TiB host memory, so p5e is inherited for these two rungs only.
+    "verl-sft-qwen-3-dot-6-27b-p5en-48xl-32k-tt-lora": ("ml.p5e.48xlarge",),
+    "verl-sft-qwen-3-dot-8-27b-p5en-48xl-32k-tt-lora": ("ml.p5e.48xlarge",),
     # DeepSeek R1 distill Qwen SFT rungs that list ml.p4d.24xlarge but not ml.p4de.24xlarge,
     # which every llmft SFT recipe they replace (deepseek/llmft_deepseek_r1_distilled_qwen_*)
     # lists. p4de has the same eight A100 GPUs, host memory and network as p4d, with 80 GB per
@@ -217,20 +233,12 @@ INHERITED_INSTANCES_BY_RUNG = {
     # Llama entry above, this does not lean on a longer p4d rung: the slot's p4d-24xl-20k
     # rung, run as shipped on 2026-11-04, stopped logging at 37.9 of 39.5 GB reserved per GPU.
     "verl-sft-deepseek-r1-distilled-qwen-7b-g5-48xl-10k-tt-lora": ("ml.p4de.24xlarge", "ml.p5.48xlarge"),
-    # Qwen 2.5 SFT LoRA rungs sized to the model's GRPO LoRA actor budget
-    # (ppo_max_token_len_per_gpu) on one node. That GRPO recipe lists these instances and holds
+    # The Qwen 2.5 72B SFT LoRA rung sized to the model's GRPO LoRA actor budget
+    # (ppo_max_token_len_per_gpu) on one node. That GRPO recipe lists this instance and holds
     # the rollout engine and reference model on the same GPUs, with the same actor memory
     # settings (no param or optimizer offload, gradient checkpointing on), so an SFT job at the
-    # same budget needs less memory there. Each rung was trained on the instance it names.
-    "verl-sft-qwen-2-5-14b-instruct-p4de-24xl-24k-tt-lora": ("ml.p5.48xlarge",),
-    "verl-sft-qwen-2-5-32b-instruct-p4de-24xl-20k-tt-lora": ("ml.p5.48xlarge",),
+    # same budget needs less memory there. The rung was trained on the instance it names.
     "verl-sft-qwen-2-5-72b-instruct-p4de-24xl-16k-tt-lora": ("ml.p5.48xlarge",),
-    # The DeepSeek R1 distill Qwen 7B SFT LoRA rung sized to the model's GRPO LoRA actor budget
-    # (ppo_max_token_len_per_gpu 24576) on one node. That GRPO recipe lists ml.p5.48xlarge and
-    # holds the rollout engine and reference model on the same GPUs, with the same actor memory
-    # settings (no param or optimizer offload, gradient checkpointing on), so an SFT job at the
-    # same budget needs less memory there.
-    "verl-sft-deepseek-r1-distilled-qwen-7b-p4de-24xl-24k-tt-lora": ("ml.p5.48xlarge",),
 }
 
 
@@ -243,6 +251,9 @@ INHERITED_INSTANCES_BY_RUNG = {
 # the rung's file stem; target_state() reports a key that matches no rung.
 EXCLUDED_INSTANCES_BY_RUNG = {
     "verl-sft-qwen-3-32b-g6-48xl-4k-tt-lora": ("ml.p4de.24xlarge", "ml.p5.48xlarge"),
+    # GLM-5.3-Flash 8k FFT runs on 4 nodes of 141 GB GPUs (TP8, half the optimizer state on the GPU). ml.p5.48xlarge
+    # (80 GB) reaches 32k only on the 8-node, fully offloaded 32k rung, which stays the only one on it.
+    "verl-sft-glm-5-dot-3-flash-p5e-48xl-8k-tt-fft": ("ml.p5.48xlarge",),
 }
 
 

@@ -2,7 +2,6 @@ display_name: DeepSeek R1 Distill Llama 8B DPO LoRA Fine-Tuning (5k)
 instance_types:
 - ml.g5.12xlarge
 - ml.g6.12xlarge
-- ml.g6e.12xlarge
 run:
   model_type: verl
   name: verl-dpo-deepseek-r1-distilled-llama-8b-lora
@@ -186,4 +185,4 @@ training_config:
   trainer_callbacks:
   - _target_: metering_callback.MeteringCallback
     output_path: /opt/ml/metering
-version: 1.0.3
+version: 1.0.5

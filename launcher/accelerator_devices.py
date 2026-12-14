@@ -48,6 +48,13 @@ acceleratorDevices = {
     "g6e.12xlarge": 4,
     "g6e.24xlarge": 4,
     "g6e.48xlarge": 8,
+    # G7 (NVIDIA RTX PRO 4500 Blackwell, 32 GB): unlike g5/g6/g6e, the 12xlarge size has 2 GPUs.
+    "g7.2xlarge": 1,
+    "g7.4xlarge": 1,
+    "g7.8xlarge": 1,
+    "g7.12xlarge": 2,
+    "g7.24xlarge": 4,
+    "g7.48xlarge": 8,
 }
 
 coresPerAcceleratorDevice = {
@@ -87,6 +94,12 @@ coresPerAcceleratorDevice = {
     "g6e.12xlarge": 1,
     "g6e.24xlarge": 1,
     "g6e.48xlarge": 1,
+    "g7.2xlarge": 1,
+    "g7.4xlarge": 1,
+    "g7.8xlarge": 1,
+    "g7.12xlarge": 1,
+    "g7.24xlarge": 1,
+    "g7.48xlarge": 1,
 }
 
 

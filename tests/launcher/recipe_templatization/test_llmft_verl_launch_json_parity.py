@@ -81,11 +81,11 @@ SAMPLE = {
         ),
         ("dpo", "lora"): (
             "deepseek/llmft_deepseek_r1_distilled_qwen_7b_seq4k_gpu_dpo",
-            "deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-7b-p5-48xl-22k-tt-lora",
+            "deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-7b-p4de-24xl-23k-tt-lora",
         ),
         ("dpo", "fft"): (
             "deepseek/llmft_deepseek_r1_distilled_qwen_7b_seq4k_gpu_dpo_fft",
-            "deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-7b-p5-48xl-10k-tt-fft",
+            "deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-7b-p4de-24xl-16k-tt-fft",
         ),
     },
     "qwen2.5": {  # Qwen2.5 7B (Instruct)
@@ -99,7 +99,7 @@ SAMPLE = {
         ),
         ("dpo", "lora"): (
             "qwen/llmft_qwen2_5_7b_seq4k_gpu_dpo",
-            "qwen-0_7_0/verl-dpo-qwen-2-5-7b-instruct-p5-48xl-22k-tt-lora",
+            "qwen-0_7_0/verl-dpo-qwen-2-5-7b-instruct-p4de-24xl-23k-tt-lora",
         ),
         ("dpo", "fft"): (
             "qwen/llmft_qwen2_5_7b_instruct_seq4k_gpu_dpo_fft",

@@ -187,3 +187,56 @@ def test_recipe_k8s_workflow_with_launch_json(mock_load_hosting_config_patch):
 
     k8s_baseline_artifacts_path = "/tests/k8s_workflow/k8s_baseline_artifacts"
     compare_artifacts(artifacts_paths, artifacts_dir, k8s_baseline_artifacts_path)
+
+
+def _load_templated_yaml(content):
+    """Parse YAML that contains launch.json {{placeholder}} tokens."""
+
+    import re
+
+    import yaml
+
+    return yaml.safe_load(re.sub(r"\{\{([^{}]+)\}\}", r"PLACEHOLDER_\1", content))
+
+
+@patch(
+    "launcher.recipe_templatization.base_recipe_template_processor.BaseRecipeTemplateProcessor.load_hosting_config",
+    side_effect=mock_load_hosting_config,
+)
+def test_recipe_k8s_config_map_has_top_level_training_config(mock_load_hosting_config_patch):
+    """The llmft container reads training_config from the top level of /config/config.yaml."""
+    import json
+    import os
+    import shutil
+
+    if shutil.which("helm") is None:
+        pytest.skip("Rendering the chart requires a Helm executable")
+
+    artifacts_dir = create_temp_directory()
+    overrides = [
+        "recipes=fine-tuning/llama/llmft_llama3_2_1b_instruct_seq4k_gpu_sft_lora",
+        "instance_type=p5.48xlarge",
+        "base_results_dir={}".format(artifacts_dir),
+        "container=test_container",
+        "cluster=k8s",
+        "cluster_type=k8s",
+        "git.use_default=false",
+        "git.entry_script=/app/src/train_hp.py",
+    ]
+    sample_recipe_k8s_config = make_hydra_cfg_instance("../recipes_collection", "config", overrides)
+    OmegaConf.set_struct(sample_recipe_k8s_config, False)
+    sample_recipe_k8s_config.cluster.persistent_volume_claims = [{"claimName": "fsx-claim", "mountPath": "/data"}]
+    # launch_json renders the chart with `helm template` and returns before any job is submitted.
+    sample_recipe_k8s_config.launch_json = True
+    del sample_recipe_k8s_config["hydra"]
+    main(sample_recipe_k8s_config)
+
+    launch_json_path = os.path.join(artifacts_dir, "llama-3-2-1b-instruct", "k8s_template", "launch.json")
+    with open(launch_json_path) as f:
+        launch_json = json.load(f)
+    config_map = _load_templated_yaml(launch_json["training-config.yaml"])
+    config = _load_templated_yaml(config_map["data"]["config.yaml"])
+
+    assert isinstance(config, dict)
+    assert "training_config" in config
+    assert "run" in config

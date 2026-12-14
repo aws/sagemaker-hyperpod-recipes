@@ -1,8 +1,6 @@
 display_name: Qwen 3 4B DPO Full Fine-Tuning (5k)
 instance_types:
 - ml.g6.48xlarge
-- ml.p4d.24xlarge
-- ml.p5.48xlarge
 run:
   model_type: verl
   name: verl-dpo-qwen-3-4b-fft
@@ -185,4 +183,4 @@ training_config:
   trainer_callbacks:
   - _target_: metering_callback.MeteringCallback
     output_path: /opt/ml/metering
-version: 1.0.6
+version: 1.0.8

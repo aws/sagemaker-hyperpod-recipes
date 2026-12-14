@@ -8,8 +8,6 @@ elastic_policy:
   use_graceful_shutdown: true
 instance_types:
 - ml.p5.48xlarge
-- ml.p5e.48xlarge
-- ml.p5en.48xlarge
 run:
   hf_access_token: null
   model_type: llm_finetuning_aws
@@ -183,4 +181,4 @@ training_config:
     use_tensorboard: logs
     use_wandb: null
     weight_decay: 0.0
-version: 2.3.4
+version: 2.3.5

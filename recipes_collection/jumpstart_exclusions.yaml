@@ -36,8 +36,6 @@ exclusion_patterns:
   - "qwen-0_7_0/verl-(grpo-(rlaif|rlvr)|sft)-qwen-3-dot-5-35b-a3b"
   # Qwen 3.5 122B-A10B recipes are not released to JumpStart yet.
   - "qwen-3-dot-5-122b-a10b"
-  # Nemotron 3 Nano 4B recipes are not released to JumpStart yet.
-  - "nemotron-3-nano-4b"
   # Per-instance verl SFT/DPO recipes for GPT-OSS: the
   # measured sequence lengths ship as recipes but are not published to JumpStart yet.
   # One entry per (model, instance, length), so a single pattern covers all of them.
@@ -54,13 +52,11 @@ exclusion_patterns:
   # and runs each one on its own SupportedInstanceTypes.
   # Qwen 2.5 72B DPO FFT has no llmft predecessor; its one rung, p5-48xl-4k, passed and is
   # now published.
-  # One rung stays excluded:
-  #   verl-dpo-qwen-2-5-14b-instruct-p4d-24xl-8k-tt-lora
-  #     (stopped logging 17 seconds into its first step on ml.p4d.24xlarge, no error line;
-  #     likely out of memory)
-  # Qwen 3 32B publishes all 8 of its rungs in place of its llmft recipes: those 6, the
-  # SFT LoRA g6-48xl-4k rung, checked as a SageMaker training job on 2026-11-06, and the
-  # SFT LoRA p5-48xl-32k rung, checked on 2026-11-12. Its verl 0.7.0
+  # Within a (model, technique, PEFT), each instance type is listed by exactly one rung, the
+  # longest one that trained on it; rungs left with no instance type were deleted, and
+  # verl-dpo-qwen-2-5-14b-instruct-p4d-24xl-8k-tt-lora is published because it is now the
+  # only Qwen 2.5 14B DPO LoRA rung on ml.p4d.24xlarge.
+  # Qwen 3 32B publishes all 6 of its rungs in place of its llmft recipes. Its verl 0.7.0
   # GRPO recipe stays excluded by the qwen-3-32b line after its SFT and DPO lines: it has
   # the same name as the published verl 0.5.0 recipe in fine-tuning/qwen/.
   # Qwen 2.5 also publishes LoRA rungs sized to its GRPO LoRA actor budget on the same
@@ -68,26 +64,26 @@ exclusion_patterns:
   # place of p4de-24xl-4k), 14B SFT p4de-24xl-24k,
   # 32B SFT p4de-24xl-20k and 72B SFT p4de-24xl-16k.
   # (Same optional `(?:\.yaml)?$` anchor as the Llama lines; see the NOTE there.)
-  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-0-dot-6b-(?!(?:g5-48xl-7k-tt-lora|p4de-24xl-25k-tt-lora|p4d-24xl-24k-tt-lora|g6-48xl-7k-tt-fft|p4d-24xl-14k-tt-fft|p4de-24xl-51k-tt-fft|p5-48xl-26k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-0-dot-6b-(?!(?:g5-48xl-7k-tt-lora|p4de-24xl-32k-tt-lora|p4d-24xl-24k-tt-lora|g6-48xl-7k-tt-fft|p4d-24xl-14k-tt-fft|p4de-24xl-51k-tt-fft)(?:\\.yaml)?$)"
   - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-0-dot-6b-(?!(?:g5-48xl-7k-tt-lora|g6-12xl-7k-tt-lora|g6e-12xl-14k-tt-lora|p4d-24xl-12k-tt-lora|p4de-24xl-26k-tt-lora|g6-48xl-7k-tt-fft|p5-48xl-12k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-1-dot-7b-(?!(?:g5-48xl-6k-tt-lora|p5-48xl-23k-tt-lora|p4d-24xl-24k-tt-lora|p4d-24xl-23k-tt-fft|p4de-24xl-24k-tt-fft|p5-48xl-32k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-1-dot-7b-(?!(?:g5-48xl-6k-tt-lora|p4d-24xl-24k-tt-lora|p4de-24xl-32k-tt-lora|p4d-24xl-23k-tt-fft|p5-48xl-32k-tt-fft)(?:\\.yaml)?$)"
   - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-1-dot-7b-(?!(?:g5-48xl-6k-tt-lora|g6-12xl-6k-tt-lora|g6e-12xl-13k-tt-lora|p4d-24xl-12k-tt-lora|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-4b-(?!(?:g5-2xl-4k-tt-lora|g5-48xl-6k-tt-lora|p4de-24xl-22k-tt-lora|p4d-24xl-12k-tt-lora|p4de-24xl-45k-tt-fft|p4d-24xl-12k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-4b-(?!(?:g5-48xl-3k-tt-lora|g6-12xl-5k-tt-lora|g6-48xl-5k-tt-lora|g6e-12xl-6k-tt-lora|p4d-24xl-11k-tt-lora|p4de-24xl-12k-tt-lora|g6-48xl-5k-tt-fft|p5-48xl-23k-tt-fft|p4d-24xl-6k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-8b-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-8k-tt-fft|p4de-24xl-20k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-4b-(?!(?:g5-2xl-4k-tt-lora|g5-48xl-6k-tt-lora|p4de-24xl-32k-tt-lora|p4d-24xl-12k-tt-lora|p4de-24xl-45k-tt-fft|p4d-24xl-12k-tt-fft|g7-12xl-14k-tt-lora)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-4b-(?!(?:g6-12xl-5k-tt-lora|g6-48xl-5k-tt-lora|g6e-12xl-6k-tt-lora|p4d-24xl-11k-tt-lora|p4de-24xl-12k-tt-lora|g6-48xl-5k-tt-fft|p5-48xl-23k-tt-fft|p4d-24xl-6k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-8b-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-32k-tt-lora|p4d-24xl-8k-tt-fft|p4de-24xl-20k-tt-fft)(?:\\.yaml)?$)"
   - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-8b-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-12k-tt-lora|p5-48xl-9k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-(?!(?:g5-48xl-8k-tt-lora|g6-12xl-5k-tt-lora|g6e-12xl-9k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-6k-tt-fft|p4de-24xl-17k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-14b-(?!(?:g5-48xl-4k-tt-lora|g6-12xl-1k-tt-lora|g6e-12xl-9k-tt-lora|p4d-24xl-8k-tt-lora|p4de-24xl-18k-tt-lora|p5-48xl-19k-tt-lora|p5-48xl-8k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-(?!(?:g5-48xl-8k-tt-lora|g6-12xl-5k-tt-lora|g6e-12xl-9k-tt-lora|p4de-24xl-32k-tt-lora|p4d-24xl-6k-tt-fft|p4de-24xl-17k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-14b-(?!(?:g5-48xl-4k-tt-lora|g6-12xl-1k-tt-lora|g6e-12xl-9k-tt-lora|p4d-24xl-8k-tt-lora|p5-48xl-19k-tt-lora|p5-48xl-8k-tt-fft)(?:\\.yaml)?$)"
   - "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-32b-(?!(?:g6-48xl-4k-tt-lora|p5-48xl-32k-tt-lora|p5-48xl-19k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-32b-(?!(?:p4d-24xl-6k-tt-lora|p4de-24xl-10k-tt-lora|p5-48xl-15k-tt-lora|p4de-24xl-5k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-32b-(?!(?:p4d-24xl-6k-tt-lora|p5-48xl-15k-tt-lora|p4de-24xl-5k-tt-fft)(?:\\.yaml)?$)"
   # Every other Qwen 3 32B qwen-0_7_0 recipe, such as verl-grpo-rlvr-qwen-3-32b-lora, stays
   # excluded.
   - "qwen-0_7_0/(?!verl-(?:sft|dpo)-).*qwen-3-32b"
-  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-7b-instruct-(?!(?:p4d-24xl-10k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-18k-tt-fft|p4de-24xl-42k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-7b-instruct-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-23k-tt-lora|p5-48xl-22k-tt-lora|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-14b-instruct-(?!(?:p4d-24xl-8k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-6k-tt-fft|p4de-24xl-32k-tt-fft|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-14b-instruct-(?!(?:g6-12xl-1k-tt-lora|g6-48xl-4k-tt-lora|g6e-12xl-8k-tt-lora|p4de-24xl-18k-tt-lora|p4de-24xl-11k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-32b-instruct-(?!(?:p4de-24xl-20k-tt-lora|p5-48xl-19k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-7b-instruct-(?!(?:p4d-24xl-10k-tt-lora|p4de-24xl-32k-tt-lora|p4d-24xl-18k-tt-fft|p4de-24xl-42k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-7b-instruct-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-23k-tt-lora|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-14b-instruct-(?!(?:p4d-24xl-8k-tt-lora|p4de-24xl-32k-tt-lora|p4d-24xl-6k-tt-fft|p4de-24xl-32k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-14b-instruct-(?!(?:g6-12xl-1k-tt-lora|g6-48xl-4k-tt-lora|g6e-12xl-8k-tt-lora|p4de-24xl-18k-tt-lora|p4de-24xl-11k-tt-fft|p4d-24xl-8k-tt-lora)(?:\\.yaml)?$)"
+  - "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-32b-instruct-(?!(?:p4de-24xl-32k-tt-lora|p5-48xl-19k-tt-fft)(?:\\.yaml)?$)"
   - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-32b-instruct-(?!(?:g6-48xl-2k-tt-lora|g6e-12xl-5k-tt-lora|p4d-24xl-6k-tt-lora|p4de-24xl-15k-tt-lora|p5-48xl-8k-tt-fft)(?:\\.yaml)?$)"
   - "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-72b-instruct-(?!(?:p4de-24xl-16k-tt-lora|p5-48xl-4k-tt-fft)(?:\\.yaml)?$)"
   - "fine-tuning/qwen-0_7_0/verl-dpo-qwen-2-5-72b-instruct-(?!(?:p4de-24xl-8k-tt-lora|p5-48xl-4k-tt-fft)(?:\\.yaml)?$)"
@@ -109,69 +105,46 @@ exclusion_patterns:
   # rungs at the token budget of the model's one-node GRPO LoRA recipe on the instance they
   # name: 1.5B SFT LoRA p4d 24k (the 12k rung that had the p4d name is now named after
   # ml.g5.48xlarge), 7B SFT LoRA p4de 24k and 7B SFT FFT p5 32k (in place of the p5 21k rung).
-  # Nine rungs stay excluded.
-  # Three ran out of memory, or stopped logging at their peak, on long-sequence data:
+  # Within a (model, technique, PEFT), each instance type is listed by exactly one rung, the
+  # longest one that trained on it. The five rungs that now hold an instance type JumpStart
+  # already offered are published: 7B SFT LoRA p4d 20k and g6e 11k, 7B DPO LoRA g6 5k and
+  # g6e 11k, and 14B DPO FFT p5 16k.
+  # Four rungs stay excluded. One ran out of memory on long-sequence data:
   #   verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-g5-12xl-13k-tt-lora
   #     (CUDA out of memory at step 2, 21.5 of 22.1 GB per GPU on ml.g5.12xlarge)
-  #   verl-sft-deepseek-r1-distilled-qwen-7b-p4d-24xl-20k-tt-lora
-  #     (no log after step 5, 37.9 of 39.5 GB per GPU on ml.p4d.24xlarge)
-  #   verl-dpo-deepseek-r1-distilled-qwen-14b-p5-48xl-16k-tt-fft
-  #     (no log after step 2, 76.7 of 79.2 GB per GPU on ml.p5.48xlarge)
-  # Six never ran: serverless gave them no ml.g6.12xlarge or ml.g6e.12xlarge instance in
-  # two tries, the second ending at its 6-hour limit on waiting for capacity:
+  # Three never ran: serverless gave them no ml.g6e.12xlarge instance in two tries, the
+  # second ending at its 6-hour limit on waiting for capacity:
   #   verl-dpo-deepseek-r1-distilled-qwen-1-dot-5b-g6e-12xl-13k-tt-lora
-  #   verl-sft-deepseek-r1-distilled-qwen-7b-g6e-12xl-11k-tt-lora
-  #   verl-dpo-deepseek-r1-distilled-qwen-7b-g6-12xl-5k-tt-lora
-  #   verl-dpo-deepseek-r1-distilled-qwen-7b-g6e-12xl-11k-tt-lora
   #   verl-sft-deepseek-r1-distilled-qwen-32b-g6e-12xl-5k-tt-lora
   #   verl-dpo-deepseek-r1-distilled-qwen-32b-g6e-12xl-3k-tt-lora
   # (Same optional `(?:\.yaml)?$` anchor as the Llama lines; see the NOTE there.)
   - "fine-tuning/deepseek-0_7_0/verl-(sft|dpo)-deepseek-r1-distilled-llama-(8b|70b)-"
-  - "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-(?!(?:g5-48xl-12k-tt-lora|p4d-24xl-24k-tt-lora|p5-48xl-25k-tt-lora|g6-12xl-11k-tt-fft|g6-48xl-11k-tt-fft|p4d-24xl-21k-tt-fft|p5-48xl-48k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-1-dot-5b-(?!(?:g6-48xl-6k-tt-lora|p4d-24xl-12k-tt-lora|p5-48xl-24k-tt-lora|p4d-24xl-10k-tt-fft|p4de-24xl-21k-tt-fft|p5-48xl-24k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-7b-(?!(?:g5-12xl-5k-tt-lora|g5-48xl-10k-tt-lora|p4de-24xl-24k-tt-lora|p4d-24xl-16k-tt-fft|p4de-24xl-29k-tt-fft|p5-48xl-32k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-7b-(?!(?:g5-12xl-2k-tt-lora|g5-48xl-5k-tt-lora|g6-48xl-4k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-23k-tt-lora|p5-48xl-22k-tt-lora|p4d-24xl-8k-tt-fft|p4de-24xl-16k-tt-fft|p5-48xl-10k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-14b-(?!(?:g5-48xl-4k-tt-lora|p4d-24xl-15k-tt-lora|p5-48xl-18k-tt-lora|p4d-24xl-10k-tt-fft|p4de-24xl-27k-tt-fft|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-14b-(?!(?:g5-48xl-2k-tt-lora|p4d-24xl-8k-tt-lora|p4de-24xl-18k-tt-lora|p4d-24xl-5k-tt-fft|p4de-24xl-13k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-32b-(?!(?:g6-48xl-5k-tt-lora|p4d-24xl-12k-tt-lora|p5-48xl-15k-tt-lora|p4de-24xl-16k-tt-fft|p5-48xl-11k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-32b-(?!(?:g6-48xl-2k-tt-lora|p4d-24xl-6k-tt-lora|p4de-24xl-15k-tt-lora|p4de-24xl-8k-tt-fft|p5-48xl-5k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-1-dot-5b-(?!(?:g5-48xl-12k-tt-lora|p4d-24xl-24k-tt-lora|p5-48xl-32k-tt-lora|g6-12xl-11k-tt-fft|g6-48xl-11k-tt-fft|p4d-24xl-21k-tt-fft|p5-48xl-48k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-1-dot-5b-(?!(?:g6-48xl-6k-tt-lora|p4d-24xl-12k-tt-lora|p5-48xl-24k-tt-lora|p4d-24xl-10k-tt-fft|p5-48xl-24k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-7b-(?!(?:g5-12xl-5k-tt-lora|g5-48xl-10k-tt-lora|p4de-24xl-32k-tt-lora|p4d-24xl-16k-tt-fft|p5-48xl-32k-tt-fft|g6e-12xl-11k-tt-lora|p4d-24xl-20k-tt-lora)(?:\\.yaml)?$)"
+  - "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-7b-(?!(?:g5-48xl-5k-tt-lora|p4d-24xl-10k-tt-lora|p4de-24xl-23k-tt-lora|p4d-24xl-8k-tt-fft|p4de-24xl-16k-tt-fft|g5-12xl-2k-tt-lora|g6-12xl-5k-tt-lora|g6e-12xl-11k-tt-lora)(?:\\.yaml)?$)"
+  - "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-14b-(?!(?:g5-48xl-4k-tt-lora|p4d-24xl-15k-tt-lora|p5-48xl-32k-tt-lora|p4d-24xl-10k-tt-fft|p4de-24xl-27k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-14b-(?!(?:g5-48xl-2k-tt-lora|p4d-24xl-8k-tt-lora|p4de-24xl-18k-tt-lora|p4d-24xl-5k-tt-fft|p5-48xl-16k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/deepseek-0_7_0/verl-sft-deepseek-r1-distilled-qwen-32b-(?!(?:g6-48xl-5k-tt-lora|p4d-24xl-12k-tt-lora|p5-48xl-32k-tt-lora|p4de-24xl-16k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/deepseek-0_7_0/verl-dpo-deepseek-r1-distilled-qwen-32b-(?!(?:g6-48xl-2k-tt-lora|p4d-24xl-6k-tt-lora|p4de-24xl-15k-tt-lora|p4de-24xl-8k-tt-fft)(?:\\.yaml)?$)"
   # The llmft SFT/DPO recipes for those four Qwen distills are superseded by the
   # verl recipes above. Llama 8B and 70B are not listed, so their llmft recipes stay published.
   - "fine-tuning/deepseek/llmft_deepseek_r1_distilled_(qwen_1_dot_5b|qwen_7b|qwen_14b|qwen_32b)_"
-  # Per-instance verl SFT/DPO recipes for Llama: one recipe per (model, technique, PEFT)
-  # — the instance with the most instance_types entries — is published, plus the rungs
-  # that let SFT and DPO train as long a sequence per GPU as the model's GRPO recipe on
-  # p4d, p4de and p5; the other 36 stay excluded. Each line below excludes every
-  # per-instance recipe for one (model, technique) EXCEPT the kept suffixes. The 18 kept
-  # recipe stems are:
-  #   verl-sft-llama-3-dot-2-1b-instruct-g6-48xl-17k-tt-lora
-  #   verl-sft-llama-3-dot-2-1b-instruct-g6-48xl-15k-tt-fft
-  #   verl-dpo-llama-3-dot-2-1b-instruct-g5-48xl-8k-tt-lora
-  #   verl-dpo-llama-3-dot-2-1b-instruct-g6-48xl-4k-tt-fft
-  #   verl-dpo-llama-3-dot-2-1b-instruct-p5-48xl-12k-tt-lora
-  #   verl-dpo-llama-3-dot-2-1b-instruct-p4d-24xl-6k-tt-fft
-  #   verl-sft-llama-3-dot-2-3b-instruct-g6-48xl-6k-tt-lora
-  #   verl-sft-llama-3-dot-2-3b-instruct-g6-48xl-13k-tt-fft
-  #   verl-dpo-llama-3-dot-2-3b-instruct-g5-48xl-6k-tt-lora
-  #   verl-dpo-llama-3-dot-2-3b-instruct-g6-48xl-6k-tt-fft
-  #   verl-sft-llama-3-dot-1-8b-instruct-g6-48xl-11k-tt-lora
-  #   verl-sft-llama-3-dot-1-8b-instruct-g6-48xl-5k-tt-fft
-  #   verl-dpo-llama-3-dot-1-8b-instruct-g5-48xl-6k-tt-lora
-  #   verl-dpo-llama-3-dot-1-8b-instruct-p5-48xl-12k-tt-fft
-  #   verl-sft-llama-3-dot-3-70b-instruct-p4de-24xl-16k-tt-lora
-  #   verl-sft-llama-3-dot-3-70b-instruct-p5-48xl-8k-tt-fft
-  #   verl-dpo-llama-3-dot-3-70b-instruct-p4de-24xl-8k-tt-lora
-  #   verl-dpo-llama-3-dot-3-70b-instruct-p5-48xl-4k-tt-fft
+  # Per-instance verl SFT/DPO recipes for Llama. Each line below excludes every per-instance
+  # recipe for one (model, technique) EXCEPT the kept suffixes. Within a (model, technique,
+  # PEFT), each 8-GPU instance type is listed by exactly one rung, the longest one that trained
+  # on it, and every rung that holds one is published. The 4-GPU (*.12xlarge) and
+  # ml.g6e.12xlarge rungs were never published and stay excluded.
   # NOTE on the `(?:\.yaml)?$` anchor: the golden test / Lambda match the recipe id
   # WITHOUT the .yaml suffix, while scripts/generate_launch_jsons.py matches it WITH
   # the .yaml suffix. Anchoring the kept suffixes with an optional .yaml makes the
   # negative lookahead correct under both conventions.
-  - "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-2-1b-instruct-(?!(?:g6-48xl-17k-tt-lora|g6-48xl-15k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-2-1b-instruct-(?!(?:g5-48xl-8k-tt-lora|p5-48xl-12k-tt-lora|g6-48xl-4k-tt-fft|p4d-24xl-6k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-2-3b-instruct-(?!(?:g6-48xl-6k-tt-lora|g6-48xl-13k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-2-3b-instruct-(?!(?:g5-48xl-6k-tt-lora|g6-48xl-6k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-1-8b-instruct-(?!(?:g6-48xl-11k-tt-lora|g6-48xl-5k-tt-fft)(?:\\.yaml)?$)"
-  - "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-1-8b-instruct-(?!(?:g5-48xl-6k-tt-lora|p5-48xl-12k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-2-1b-instruct-(?!(?:g6-48xl-17k-tt-lora|g5-48xl-17k-tt-fft|p4d-24xl-28k-tt-lora|p4de-24xl-58k-tt-lora|p5-48xl-31k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-2-1b-instruct-(?!(?:g5-48xl-8k-tt-lora|g6-48xl-4k-tt-fft|p4d-24xl-6k-tt-fft|p4d-24xl-14k-tt-lora|p4de-24xl-29k-tt-lora|p5-48xl-14k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-2-3b-instruct-(?!(?:g6-48xl-6k-tt-lora|g6-48xl-13k-tt-fft|p4d-24xl-25k-tt-lora|p5-48xl-32k-tt-lora|p5-48xl-27k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-2-3b-instruct-(?!(?:g5-48xl-6k-tt-lora|g6-48xl-6k-tt-fft|p4d-24xl-12k-tt-lora|p4de-24xl-26k-tt-lora|p5-48xl-26k-tt-fft)(?:\\.yaml)?$)"
+  - "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-1-8b-instruct-(?!(?:g6-48xl-11k-tt-lora|g6-48xl-5k-tt-fft|p5-48xl-24k-tt-fft|p5-48xl-32k-tt-lora)(?:\\.yaml)?$)"
+  - "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-1-8b-instruct-(?!(?:g5-48xl-6k-tt-lora|p5-48xl-12k-tt-fft|p4d-24xl-11k-tt-lora|p4de-24xl-24k-tt-lora)(?:\\.yaml)?$)"
   - "fine-tuning/llama-0_7_0/verl-sft-llama-3-dot-3-70b-instruct-(?!(?:p4de-24xl-16k-tt-lora|p5-48xl-8k-tt-fft)(?:\\.yaml)?$)"
   - "fine-tuning/llama-0_7_0/verl-dpo-llama-3-dot-3-70b-instruct-(?!(?:p4de-24xl-8k-tt-lora|p5-48xl-4k-tt-fft)(?:\\.yaml)?$)"
   # verl 0.9 (ForgeVerl) recipes ship for the 0.9 beta gate but are not published to JumpStart:

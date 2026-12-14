@@ -1,0 +1,25 @@
+defaults:
+  - /hydra_config/verl-0_9_0/recipe/verl-sft-gemma-4-12b-it-fft
+  - _self_
+
+display_name: "Gemma 4 12B IT SFT Full Fine-Tuning (Image + Text) (verl 0.9) (40k)"
+instance_types: ["ml.p5.48xlarge"]
+
+training_config:
+  data:
+    # ml.p5.48xlarge is listed from a check: one job (2026-11-16, hyperpod-recipes-verl-0-9-0:
+    # verl-v1.0.0-smtj) ran this recipe as shipped, except train_batch_size 16, total_epochs 2 and
+    # lr_warmup_steps 5, on 8 x H100 80 GB for 30 steps of 16 records each (synthetic image + text,
+    # 40589-40638 tokens, 4 images per record), with checkpoint, HF export and validation after steps 15
+    # and 30: no out-of-memory error, peak 66.7 GiB allocated and 74.5 GiB reserved of 79.18 GiB per
+    # GPU. At 45056 tokens the same check failed in step 16, the step after the first checkpoint.
+    max_length: 40960
+    # Packed tokens per GPU per micro-batch.
+    max_token_len_per_gpu: 40960
+
+  engine:
+    override_transformer_config:
+      # Long-sequence memory settings: chunked attention queries and compact, out-of-place VL masks.
+      attention_query_chunk_size: 512
+      compact_vl_masks: true
+      out_of_place_attention_mask: true

@@ -186,6 +186,21 @@ class TestVerlSequenceLengthClamp:
         metadata = processor.get_recipe_metadata(recipe_path)
         assert metadata["SequenceLength"] == expected_label
 
+    @pytest.mark.parametrize("platform", ["sm_jobs", "k8s"])
+    @pytest.mark.parametrize(
+        "profile,label,sequence_limit", [("p5e-48xl-8k", "8K", 8192), ("p5en-48xl-64k", "64K", 65536)]
+    )
+    def test_glm_fft_sequence_limit_and_packing_budget(self, platform, profile, label, sequence_limit):
+        rel = f"fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-{profile}-tt-fft"
+        processor = VerlRecipeTemplateProcessor(staging_cfg=load_recipe_with_hydra(rel), platform=platform)
+        recipe = processor.process_recipe(rel)
+        metadata, overrides, _ = processor.get_additional_data(rel)
+
+        assert metadata["SequenceLength"] == label
+        assert overrides["dataset_max_len"]["max"] == overrides["dataset_max_len"]["default"] == sequence_limit
+        assert recipe["training_config"]["data"]["max_length"] == "{{dataset_max_len}}"
+        assert recipe["training_config"]["data"]["max_token_len_per_gpu"] == 65536
+
     def test_label_bucketed_but_override_max_is_raw_budget(self, processor):
         # grpo-rlvr-qwen-3.6-27b-fft: actor ppo_max_token_len_per_gpu 12288, sp=1
         # -> override max is the RAW budget 12288 (the enforced ceiling), while the

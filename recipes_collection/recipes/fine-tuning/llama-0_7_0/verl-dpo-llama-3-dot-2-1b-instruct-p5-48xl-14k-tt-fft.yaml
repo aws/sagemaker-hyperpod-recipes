@@ -1,5 +1,6 @@
 display_name: Llama 3.2 1B Instruct DPO Full Fine-Tuning (14k)
 instance_types:
+- ml.p4de.24xlarge
 - ml.p5.48xlarge
 run:
   model_type: verl
@@ -183,4 +184,4 @@ training_config:
   trainer_callbacks:
   - _target_: metering_callback.MeteringCallback
     output_path: /opt/ml/metering
-version: 2.0.8
+version: 2.0.10

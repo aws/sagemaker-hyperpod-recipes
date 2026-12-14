@@ -181,11 +181,11 @@ def test_launcher_instance_type_rejects_a_recipe_without_a_usable_instance_type(
 @pytest.mark.parametrize(
     ("repository_tag", "family"),
     [
-        ("hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-megatron", "verl-0.7.0-megatron"),
-        ("hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-vllm012", "verl-0.7.0-vllm012"),
-        ("hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj-tf58", "verl-0.7.0-tf58"),
+        ("hyperpod-recipes-verl-0-7-0:verl-v1.1.13-smtj-megatron", "verl-0.7.0-megatron"),
+        ("hyperpod-recipes-verl-0-7-0:verl-v1.1.13-smtj-vllm012", "verl-0.7.0-vllm012"),
+        ("hyperpod-recipes-verl-0-7-0:verl-v1.1.13-smtj-tf58", "verl-0.7.0-tf58"),
         ("hyperpod-recipes-verl-0-9-0:verl-v1.0.0-smtj", "verl-0.9.0"),
-        ("hyperpod-recipes-verl-0-7-0:verl-v1.1.12-smtj", "verl-0.7.0"),
+        ("hyperpod-recipes-verl-0-7-0:verl-v1.1.13-smtj", "verl-0.7.0"),
         ("hyperpod-recipes:verl-v1.0.0-smtj", "verl"),
     ],
 )

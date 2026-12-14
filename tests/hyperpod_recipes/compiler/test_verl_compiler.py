@@ -67,6 +67,13 @@ REPRESENTATIVE_RECIPES = (
         "verl-0.7.0-megatron",
         "sft",
     ),
+    (
+        "fine-tuning/glm-0_9_0/verl-sft-glm-5-dot-3-flash-p5-48xl-29k-tt-lora",
+        "SFT",
+        "lora",
+        "verl-0.9.0",
+        "sft",
+    ),
 )
 
 

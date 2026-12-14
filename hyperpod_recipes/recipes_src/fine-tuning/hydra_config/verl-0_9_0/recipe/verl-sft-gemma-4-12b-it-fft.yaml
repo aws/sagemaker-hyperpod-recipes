@@ -1,0 +1,51 @@
+# @package recipes
+# Gemma 4 12B IT image + text SFT full fine-tune on the Megatron engine. The recipes in gemma4-0_9_0/
+# set the sequence length.
+defaults:
+  - /hydra_config/verl-0_9_0/sft/default
+  - /hydra_config/verl-0_9_0/sft/data/default
+  - /hydra_config/verl-0_9_0/model/hf_model
+  - /hydra_config/verl-0_9_0/engine/megatron
+  - /hydra_config/verl-0_9_0/optim/megatron
+  - /hydra_config/verl-0_9_0/sft/trainer/default
+  - /hydra_config/verl-0_9_0/profiler/profiler
+  - /hydra_config/verl-0_9_0/sft/checkpoint/default
+  - /hydra_config/verl-0_9_0/model_config/gemma-4-12b-it
+  - _self_
+
+version: 1.0.1
+
+run:
+  name: verl-sft-gemma-4-12b-it-fft
+
+trainer:
+  num_nodes: 1
+
+training_config:
+  data:
+    # Same global batch size as the GLM 0.9 recipes.
+    train_batch_size: 32
+
+  model:
+    lora_alpha: 0
+    target_modules: null
+
+  engine:
+    seed: 1234
+
+  optim:
+    # 10% of the training steps; a fixed step count fails runs with that many steps or fewer.
+    lr_warmup_steps: -1
+    lr_warmup_steps_ratio: 0.1
+
+  trainer:
+    project_name: verl_sft_gemma_4_12b
+    experiment_name: gemma_4_12b_sft_megatron_fft
+    total_epochs: 1
+    nnodes: 1
+    test_freq: after_each_epoch
+    max_ckpt_to_keep: 3
+    # Checkpoints keep the optimizer state, so a restarted job resumes from its last saved epoch. With
+    # one epoch, the only checkpoint is the final one.
+    resume_mode: auto
+    merge_lora_on_final_save: false

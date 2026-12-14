@@ -120,7 +120,7 @@ PAIRS = [
         "sft",
         "fft",
         "llmft_llama3_2_1b_instruct_seq4k_gpu_sft_fft",
-        "verl-sft-llama-3-dot-2-1b-instruct-g6-48xl-15k-tt-fft",
+        "verl-sft-llama-3-dot-2-1b-instruct-g5-48xl-17k-tt-fft",
         "llmft_sft_fft",
         "sft_fft",
     ),

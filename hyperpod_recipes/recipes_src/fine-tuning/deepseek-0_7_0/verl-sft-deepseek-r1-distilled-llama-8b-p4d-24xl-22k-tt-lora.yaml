@@ -3,7 +3,7 @@ defaults:
   - _self_
 
 display_name: "DeepSeek R1 Distill Llama 8B SFT LoRA Fine-Tuning (22k)"
-instance_types: ["ml.p4d.24xlarge", "ml.p5.48xlarge"]
+instance_types: ["ml.p4d.24xlarge"]
 
 training_config:
   data:

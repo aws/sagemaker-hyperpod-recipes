@@ -1,0 +1,18 @@
+defaults:
+  - /hydra_config/verl-0_7_0/recipe/verl-sft-qwen-3-4b-lora
+  - _self_
+
+display_name: "Qwen 3 4B SFT LoRA Fine-Tuning (14k)"
+instance_types: ["ml.g7.12xlarge"]
+# A 2-GPU instance (ml.g7.12xlarge), not the 8 GPUs the base recipe assumes. Any instance added
+# here must also have exactly 2 GPUs: one with more would be provisioned whole and then train on
+# two of its GPUs. 14336 tokens is the longest length that fits the 32 GB GPU; 16384 ran out of memory.
+trainer:
+  devices: 2
+
+training_config:
+  trainer:
+    n_gpus_per_node: 2
+  data:
+    max_length: 14336
+    max_token_len_per_gpu: 14336

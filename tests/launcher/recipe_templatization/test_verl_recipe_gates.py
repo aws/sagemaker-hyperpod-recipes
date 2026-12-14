@@ -97,11 +97,11 @@ CONTAINER_KEY_TO_REGIONAL = {
 # independently as each image ships, so they are not expected to share a tag.
 REGIONAL_KEY_TO_TAG = {
     "verl": "verl-v1.0.0",
-    "verl-0.7.0": "verl-v1.1.12",
-    "verl-0.7.0-vllm012": "verl-v1.1.12",
-    "verl-0.7.0-tf58": "verl-v1.1.12",
-    "verl-0.7.0-megatron": "verl-v1.1.12",
-    "verl-0.9.0": "verl-v1.0.3",
+    "verl-0.7.0": "verl-v1.1.13",
+    "verl-0.7.0-vllm012": "verl-v1.1.13",
+    "verl-0.7.0-tf58": "verl-v1.1.13",
+    "verl-0.7.0-megatron": "verl-v1.1.13",
+    "verl-0.9.0": "verl-v1.0.5",
 }
 # Generations with no prod image yet. Their recipes are JumpStart-excluded
 # (recipes_collection/jumpstart_exclusions.yaml), so the prod-region check below is
@@ -517,9 +517,6 @@ VERL_09_RELS = sorted(
 
 
 def test_verl_09_recipes_found():
-    """Guard against the glob matching nothing while verl 0.9 recipe directories exist."""
-    if not any(RECIPES_ROOT.glob("fine-tuning/*-0_9_0/")):
-        pytest.skip("no verl 0.9 recipe directories in this tree")
     assert VERL_09_RELS, "no verl 0.9 recipes found under recipes_collection/recipes/fine-tuning/*-0_9_0/"
 
 
@@ -534,7 +531,7 @@ def test_verl_09_recipe_uses_verl_09_regional_key(rel):
 # The 0.7.0 Nemotron recipes, whose container the processor picks by model substring. Each container
 # is pinned in three places: the processor (what JumpStart publishes), the validator's container_key
 # (what the recipe is validated on) and generate_containers_doc (what CONTAINERS.md lists).
-# Collected from disk like VERL_09_RELS: the Nano 4B recipes are JumpStart-excluded, so RELS skips them.
+# Collected from disk like VERL_09_RELS, so the list does not depend on jumpstart_exclusions.yaml.
 NEMOTRON_07_RELS = sorted(
     str(p.relative_to(RECIPES_ROOT).with_suffix(""))
     for p in RECIPES_ROOT.glob("fine-tuning/nemotron-0_7_0/verl-*.yaml")

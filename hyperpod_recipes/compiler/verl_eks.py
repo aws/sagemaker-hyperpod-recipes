@@ -275,16 +275,27 @@ def _replace_config_map_configuration(
         named_configs = yaml.safe_load(full_document)
     except yaml.YAMLError as exc:
         raise InvalidTarget("The rendered VeRL ConfigMap contains invalid config.yaml data.") from exc
-    if not isinstance(named_configs, dict) or len(named_configs) != 1:
+    if not isinstance(named_configs, dict) or not named_configs:
         raise InvalidTarget("The rendered VeRL ConfigMap config.yaml must contain exactly one named recipe.")
 
-    recipe_file_name = next(iter(named_configs))
-    named_configs[recipe_file_name] = _configuration_yaml(configuration, parameter_definitions)
+    recipe_file_name, recipe_file_value = next(iter(named_configs.items()))
+    if len(named_configs) > 1 and recipe_file_value in ("", None):
+        # The HyperPodPyTorchJob chart renders config.yaml as an empty "<recipe>_hydra.yaml" key followed by
+        # the recipe's own top-level keys, which is the layout the training container reads.
+        config_document = yaml.safe_dump({recipe_file_name: ""}, sort_keys=False) + _configuration_yaml(
+            configuration, parameter_definitions
+        )
+    elif len(named_configs) == 1:
+        # The RayJob chart nests the recipe under its file name.
+        named_configs[recipe_file_name] = _configuration_yaml(configuration, parameter_definitions)
+        config_document = yaml.safe_dump(named_configs, sort_keys=False)
+    else:
+        raise InvalidTarget("The rendered VeRL ConfigMap config.yaml must contain exactly one named recipe.")
     training_configuration = configuration.get("training_config")
     if not isinstance(training_configuration, Mapping):
         raise InvalidTarget("The resolved parameterized VeRL configuration has no training_config mapping.")
 
-    data["config.yaml"] = yaml.safe_dump(named_configs, sort_keys=False)
+    data["config.yaml"] = config_document
     data["verl_config.yaml"] = _configuration_yaml(training_configuration, parameter_definitions)
     serialized = _restore_placeholders("---\n" + yaml.safe_dump(resource, sort_keys=False), sentinels)
     return remove_quotes_from_scalar_params(serialized, dict(parameter_definitions))
