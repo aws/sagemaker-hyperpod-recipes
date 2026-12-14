@@ -582,8 +582,12 @@ def test_no_two_ladder_rungs_in_a_slot_are_byte_identical(slot):
 
 
 # (run.name, instance type) pairs allowed on two rungs of one slot. GLM 5.3 Flash FFT keeps p5en on its 32k
-# and 64k rungs, as main ships it.
-KNOWN_SHARED_INSTANCE_TYPES = {("verl-sft-glm-5-dot-3-flash-fft", "ml.p5en.48xlarge")}
+# and 64k rungs, as main ships it, and p5e on its 8k and 64k rungs. Each of these rungs is tuned for its own
+# length, and their SequenceLength labels (8K, 32K, 64K) differ, so Serverless still tells them apart.
+KNOWN_SHARED_INSTANCE_TYPES = {
+    ("verl-sft-glm-5-dot-3-flash-fft", "ml.p5en.48xlarge"),
+    ("verl-sft-glm-5-dot-3-flash-fft", "ml.p5e.48xlarge"),
+}
 
 
 def _ladder_rungs_by_instance_type():
