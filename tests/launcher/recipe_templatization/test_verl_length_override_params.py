@@ -274,6 +274,104 @@ class TestVerlSequenceLengthClamp:
         )
         assert processor._extract_context_length(cfg) == 32768  # 16384 * 2
 
+    @pytest.mark.parametrize(
+        "engine",
+        [
+            {"strategy": "megatron", "context_parallel_size": 2},
+            # The 0.7.0 Nemotron SFT and DPO recipes reach Megatron by _target_ and do not write strategy.
+            {"_target_": "verl.workers.config.McoreEngineConfig", "context_parallel_size": 2},
+        ],
+        ids=["strategy", "target"],
+    )
+    def test_extract_context_length_credits_megatron_cp_for_sft(self, processor, engine):
+        # Megatron CP shards one sequence across cp ranks, and verl packs with
+        # max_token_len_per_gpu * context_parallel_size, so CP=2 doubles the ceiling.
+        from omegaconf import OmegaConf
+
+        cfg = OmegaConf.create({"training_config": {"data": {"max_token_len_per_gpu": 32768}, "engine": engine}})
+        assert processor._extract_context_length(cfg) == 65536  # 32768 * 2
+
+    def test_extract_context_length_credits_megatron_cp_for_rl(self, processor):
+        # RL Megatron actor multiplies ppo_max_token_len_per_gpu by actor.megatron.context_parallel_size.
+        from omegaconf import OmegaConf
+
+        cfg = OmegaConf.create(
+            {
+                "training_config": {
+                    "actor_rollout_ref": {
+                        "actor": {
+                            "strategy": "megatron",
+                            "ppo_max_token_len_per_gpu": 16384,
+                            "megatron": {"context_parallel_size": 2},
+                        }
+                    }
+                }
+            }
+        )
+        assert processor._extract_context_length(cfg) == 32768  # 16384 * 2
+
+    def test_extract_context_length_does_not_credit_sp_on_megatron(self, processor):
+        # verl packs Megatron batches by cp alone (the 0.7.0 Megatron actor asserts Ulysses
+        # SP is 1), so a Ulysses sp on a Megatron recipe must not raise the ceiling.
+        from omegaconf import OmegaConf
+
+        sft = OmegaConf.create(
+            {
+                "training_config": {
+                    "data": {"max_token_len_per_gpu": 16384},
+                    "engine": {
+                        "_target_": "verl.workers.config.McoreEngineConfig",
+                        "context_parallel_size": 2,
+                        "ulysses_sequence_parallel_size": 2,
+                    },
+                }
+            }
+        )
+        assert processor._extract_context_length(sft) == 32768  # 16384 * cp 2, sp not credited
+        rl = OmegaConf.create(
+            {
+                "training_config": {
+                    "actor_rollout_ref": {
+                        "actor": {
+                            "strategy": "megatron",
+                            "ppo_max_token_len_per_gpu": 16384,
+                            "ulysses_sequence_parallel_size": 2,
+                            "megatron": {"context_parallel_size": 2},
+                        }
+                    }
+                }
+            }
+        )
+        assert processor._extract_context_length(rl) == 32768
+
+    def test_extract_context_length_ignores_cp_off_megatron(self, processor):
+        # veomni/torchtitan engine configs also carry context_parallel_size; only Megatron's is credited.
+        from omegaconf import OmegaConf
+
+        sft = OmegaConf.create(
+            {
+                "training_config": {
+                    "data": {"max_token_len_per_gpu": 16384},
+                    "engine": {"strategy": "veomni", "context_parallel_size": 2},
+                }
+            }
+        )
+        assert processor._extract_context_length(sft) == 16384
+        rl = OmegaConf.create(
+            {
+                "training_config": {
+                    "actor_rollout_ref": {
+                        "actor": {
+                            "strategy": "fsdp2",
+                            "ppo_max_token_len_per_gpu": 16384,
+                            "megatron": {"context_parallel_size": 2},
+                        }
+                    }
+                }
+            }
+        )
+        assert processor._extract_context_length(rl) == 16384
+
     def test_extract_context_length_none_when_budget_absent(self, processor):
         # No per-GPU token budget field -> None (no-op clamp), not a crash.
         from omegaconf import OmegaConf

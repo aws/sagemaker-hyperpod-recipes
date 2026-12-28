@@ -1,0 +1,17 @@
+defaults:
+  - /hydra_config/verl-0_7_0/recipe/verl-sft-qwen-3-dot-5-122b-a10b-lora
+  - _self_
+
+display_name: "Qwen 3.5 122B A10B SFT LoRA Fine-Tuning (16k)"
+instance_types: ["ml.p5.48xlarge"]
+
+training_config:
+  data:
+    # 16K supported context: a 32768-token micro-batch (one 32K sample, or packed shorter samples) OOMs on
+    # 2x p5 at the full-vocab logits (verl-v1.1.10 to v1.1.13). Matches the FFT recipe's 16K.
+    max_length: 16384
+    max_token_len_per_gpu: 16384
+
+  trainer:
+    # Must equal trainer.num_nodes: this is the world size declared to verl in verl_config.yaml.
+    nnodes: 2

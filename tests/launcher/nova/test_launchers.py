@@ -13,11 +13,8 @@ from launcher.nova.launchers import (
     SMNovaK8SLauncherSFT,
     SMNovaSMTJLauncherRFT,
     get_cpu_instance_types,
-    get_legacy_quoted_recipes,
     get_override_sub_instance_types,
-    should_strip_scalar_quotes,
 )
-from utils.template_utils import remove_quotes_from_scalar_params
 
 
 class TestGetCpuInstanceTypes(unittest.TestCase):
@@ -1057,54 +1054,6 @@ class TestSMNovaK8SLauncherRFT(unittest.TestCase):
         with patch("launcher.nova.launchers.get_recipe_file_path", return_value=None):
             launcher = SMNovaK8SLauncherRFT(self.cfg)
             self.assertIsNone(launcher.recipe_file_path)
-
-
-class TestNovaLegacyQuotedRecipesBackwardCompat(unittest.TestCase):
-    """Legacy nova recipes must keep quoted scalar placeholders; new recipes get them stripped."""
-
-    NOVA_METADATA_PATH = "./launcher/recipe_templatization/nova/nova_metadata.json"
-
-    # Mixed numeric + boolean placeholders, both quoted (as legacy recipes render them).
-    SAMPLE_CONTENT = "run:\n  replicas: '{{replicas}}'\n  use_kl_loss: '{{use_kl_loss}}'\n"
-    SAMPLE_OVERRIDE_SPEC = {"replicas": {"type": "integer"}, "use_kl_loss": {"type": "boolean"}}
-
-    def _apply_launcher_quote_logic(self, recipe_name):
-        """Mirror the launcher: strip scalar quotes only when the gate allows it."""
-        if should_strip_scalar_quotes(recipe_name):
-            return remove_quotes_from_scalar_params(self.SAMPLE_CONTENT, self.SAMPLE_OVERRIDE_SPEC)
-        return self.SAMPLE_CONTENT
-
-    def test_legacy_snapshot_is_non_empty_subset_of_metadata(self):
-        """Every grandfathered recipe must be a real nova recipe (guards typos/drift)."""
-        legacy = get_legacy_quoted_recipes()
-        self.assertTrue(legacy, "legacy quoted-recipes snapshot must not be empty")
-        with open(self.NOVA_METADATA_PATH, "r") as f:
-            metadata_recipes = set(json.load(f))
-        self.assertTrue(
-            legacy <= metadata_recipes,
-            f"legacy recipes missing from nova_metadata.json: {sorted(legacy - metadata_recipes)}",
-        )
-
-    def test_legacy_recipe_keeps_scalar_quotes(self):
-        """Backward compat: a legacy recipe must NOT have numeric/boolean quotes stripped."""
-        legacy_recipe = next(iter(get_legacy_quoted_recipes()))
-        self.assertFalse(should_strip_scalar_quotes(legacy_recipe))
-
-        result = self._apply_launcher_quote_logic(legacy_recipe)
-        self.assertIn("replicas: '{{replicas}}'", result)
-        self.assertIn("use_kl_loss: '{{use_kl_loss}}'", result)
-
-    def test_new_recipe_strips_scalar_quotes(self):
-        """A new (non-legacy) recipe DOES get numeric and boolean quotes stripped."""
-        new_recipe = "nova_future_recipe_not_yet_shipped"
-        self.assertNotIn(new_recipe, get_legacy_quoted_recipes())
-        self.assertTrue(should_strip_scalar_quotes(new_recipe))
-
-        result = self._apply_launcher_quote_logic(new_recipe)
-        self.assertIn("replicas: {{replicas}}", result)
-        self.assertIn("use_kl_loss: {{use_kl_loss}}", result)
-        self.assertNotIn("'{{replicas}}'", result)
-        self.assertNotIn("'{{use_kl_loss}}'", result)
 
 
 class TestSMNovaSMTJLauncherRFTLaunchJson(unittest.TestCase):

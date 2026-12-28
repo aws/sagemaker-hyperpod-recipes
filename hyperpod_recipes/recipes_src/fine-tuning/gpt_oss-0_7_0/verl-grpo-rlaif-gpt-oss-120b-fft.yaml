@@ -1,0 +1,188 @@
+defaults:
+  - /hydra_config/verl-0_7_0/default
+  - _self_
+
+display_name: GPT-OSS 120B GRPO RLAIF Fine-Tuning
+version: 2.0.0
+instance_types:
+  - ml.p5.48xlarge
+run:
+  model_type: verl
+  name: verl-grpo-gpt-oss-120b-fft
+  results_dir: ${base_results_dir}/${.name}
+trainer:
+  # 117B full fine-tuning: bf16 weights + grads + AdamW are ~936 GB, more than one node's HBM.
+  num_nodes: 4
+
+ray_cluster:
+  head_node:
+    cpu: '16'
+    cpuLimit: null
+    gpu: '0'
+    memory: 32Gi
+    memoryLimit: null
+  worker_nodes:
+    cpu: '48'
+    cpuLimit: null
+    gpu: '8'
+    # Host RAM peaks near 800 GiB per node.
+    memory: 900Gi
+    memoryLimit: null
+    replicas: 4
+
+training_config:
+  # Algorithm: switch from GAE (upstream default) to GRPO
+  algorithm:
+    adv_estimator: grpo
+
+  actor_rollout_ref:
+    # Per-wait gloo/NCCL timeout. The longest wait is the hf_model save barrier while rank 0
+    # writes the full model (about 6.5 min), so 900 s leaves 2x headroom.
+    nccl_timeout: 900
+
+    actor:
+      use_kl_loss: true
+      kl_loss_coef: 0.001
+      use_dynamic_bsz: true
+      ppo_mini_batch_size: 32
+      # 96K = per-GPU budget x Ulysses SP; SequenceLength is read from both. Not 128K: llmj sends a
+      # truncated response to the judge whole, which would overflow the judge's own 128K context.
+      # SP must divide gpt-oss's 8 KV heads; ref and rollout inherit it.
+      ppo_max_token_len_per_gpu: 12288
+      ulysses_sequence_parallel_size: 8
+      entropy_checkpointing: true
+      optim:
+        lr: 1.0e-06
+      fsdp_config:
+        param_offload: true
+        optimizer_offload: true
+        # Keeps params, grads and AdamW state on CPU through update_actor, which otherwise fills
+        # the 80 GB GPUs; it supersedes the two offload flags above.
+        offload_policy: true
+        # No fp32 master copy: at lr 1e-6, updates below half a bf16 ulp are dropped, so most
+        # large weights do not move. Switch to fp32 only if weight diffs show bf16 hurts.
+        model_dtype: bfloat16
+      checkpoint:
+        # hf_model only: continued customization warm-starts from hf_merged, so the default's
+        # model shards and AdamW state (~700 GB per save) would never be read.
+        save_contents:
+          - hf_model
+        load_contents:
+          - hf_model
+
+    ref:
+      # Same per-GPU budget as the actor.
+      log_prob_max_token_len_per_gpu: 12288
+      entropy_from_logits_with_chunking: true
+      fsdp_config:
+        param_offload: true
+
+    rollout:
+      name: vllm
+      prompt_length: 4096
+      response_length: 2048
+      # Pinned to the trained context so prompt + response overrides cannot exceed it.
+      max_model_len: 98304
+      # bf16 117B needs all 8 GPUs per vLLM engine.
+      tensor_model_parallel_size: 8
+      gpu_memory_utilization: 0.5
+      max_num_batched_tokens: 65536
+      enable_chunked_prefill: true
+      # Same per-GPU budget as the actor.
+      log_prob_max_token_len_per_gpu: 12288
+      # false lets vLLM free its weights between rollouts (sleep level 2); true keeps a host copy.
+      layered_summon: false
+      merge_lora_for_inference: false
+
+    model:
+      path: openai/gpt-oss-120b-bf16
+      lora_rank: 0
+      is_saving_checkpoint_in_lora: false
+      # Required by Ulysses SP > 1.
+      use_remove_padding: true
+      # The attention kernel is set only here (model.attn_implementation is ignored). Offline it
+      # loads from the image's kernel cache, which needs a build for the image's torch.
+      override_config:
+        attn_implementation: kernels-community/vllm-flash-attn3
+
+  ray_kwargs:
+    ray_init:
+      runtime_env:
+        env_vars:
+          # Lets vLLM's gpt-oss (harmony) tokenizer load the o200k_base vocab without internet: the
+          # image ships it here in the cache layout harmony reads.
+          TIKTOKEN_RS_CACHE_DIR: /usr/local/lib/python3.12/site-packages/litellm/litellm_core_utils/tokenizers
+
+  # Unused by GRPO; set to the full sequence length so generated docs report it.
+  critic:
+    ppo_max_token_len_per_gpu: 98304
+
+  # Trainer overrides
+  trainer:
+    project_name: verl-grpo-rlaif
+    experiment_name: gpt-oss-120b-fft
+    logger:
+      - console
+      - mlflow
+    test_freq: 5
+    total_epochs: 2
+    save_freq: 20
+    # Each hf_model checkpoint is ~234 GB; the default keeps all of them.
+    max_actor_ckpt_to_keep: 1
+    default_local_dir: /opt/ml/model
+    merge_lora_on_final_save: true
+    # Must equal trainer.num_nodes: it sizes verl's Ray resource pool.
+    nnodes: 4
+
+  # Data overrides
+  data:
+    # Defaults as tested in the quality runs; prompt + response can be raised up to max_model_len.
+    max_prompt_length: 4096
+    max_response_length: 2048
+    train_batch_size: 128
+    train_val_split_ratio: 0.9
+    split_seed: 42
+    shuffle: false
+    # Must be apply_chat_template_kwargs; verl ignores chat_template_kwargs here.
+    apply_chat_template_kwargs:
+      reasoning_effort: medium
+
+  # Reward model overrides
+  reward_model:
+    # batch decodes with skip_special_tokens, which llmj's gpt-oss final-channel split needs.
+    reward_manager: batch
+    strategy: fsdp2
+    rollout:
+      name: vllm
+    model:
+      input_tokenizer: openai/gpt-oss-120b-bf16
+    reward_kwargs:
+      reward_fn_name: llmj
+      kwargs:
+        # null: the judge runs in the job's region.
+        aws_region_name: null
+        llmj_prompt_template_path: /opt/ml/code/verl/summarize.jinja
+        max_workers: 100
+        # The 96K length above assumes this judge's 128K context.
+        model_id: bedrock/openai.gpt-oss-120b-1:0
+        num_retries: 5
+        range:
+          - 0.0
+          - 1.0
+        sampling_params:
+          max_completion_tokens: 2048
+          reasoning_effort: null
+          temperature: 0.0
+          top_p: 0.9
+
+  # Reward manager (RLAIF)
+  reward_manager:
+    name: batch
+  custom_reward_function:
+    lambda_arn: ''
+    path: ''
+    name: ''
+
+  mlflow:
+    run_id: ''
+    tracking_uri: ''

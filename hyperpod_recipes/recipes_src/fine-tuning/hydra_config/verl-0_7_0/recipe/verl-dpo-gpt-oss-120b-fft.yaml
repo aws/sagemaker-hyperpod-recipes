@@ -1,0 +1,68 @@
+# @package recipes
+defaults:
+  - /hydra_config/verl-0_7_0/sft/default
+  - /hydra_config/verl-0_7_0/dpo/data/default
+  - /hydra_config/verl-0_7_0/model/hf_model
+  - /hydra_config/verl-0_7_0/engine/fsdp
+  - /hydra_config/verl-0_7_0/optim/fsdp
+  - /hydra_config/verl-0_7_0/sft/trainer/default
+  - /hydra_config/verl-0_7_0/dpo/trainer/default
+  - /hydra_config/verl-0_7_0/profiler/profiler
+  - /hydra_config/verl-0_7_0/sft/checkpoint/default
+  - _self_
+
+version: 2.0.0
+
+run:
+  name: verl-dpo-gpt-oss-120b-fft
+
+trainer:
+  # 117B full fine-tuning does not fit one node: weights, gradients and AdamW state exceed its 640 GB.
+  num_nodes: 4
+
+training_config:
+  data:
+    # Must be >= total GPUs (nodes x 8), or verl floors the per-rank batch to 0.
+    train_batch_size: 64
+    micro_batch_size_per_gpu: 1
+    truncation: left
+    train_dataset_name: ""  # llmft parity override: training_data_name
+    val_dataset_name: ""  # llmft parity override: validation_data_name
+
+  model:
+    path: openai/gpt-oss-120b-bf16
+    # Attention: transformers swaps verl's flash_attention_2 default for the vllm-flash-attn3 sink
+    # kernel on gpt-oss. Offline it loads only from the image's kernel cache (KERNELS_CACHE), which
+    # must hold a build for the image's torch.
+    generation_cfg:  # llmft parity override: temperature / max_response_length
+      temperature: 0.6
+      max_new_tokens: 2048
+
+  engine:
+    use_torch_compile: true
+    # No fp32 master copy: at lr 1e-6, updates below half a bf16 ulp are dropped, so most
+    # large weights do not move. fp32 weights would cost memory and context length.
+    model_dtype: bfloat16
+    strategy: fsdp2
+    # verl's DPO trainer rejects Ulysses SP > 1 with a reference model, which FFT DPO has.
+    ulysses_sequence_parallel_size: 1
+
+  optim:
+    # 1e-6: at 1e-5 long preference pairs (about 12K tokens per side) collapse after the first
+    # update. The learning_rate override is capped at 1e-5 in verl_recipe_template_parameters.json.
+    lr: 1.0e-6
+    weight_decay: 0.0
+    lr_warmup_steps_ratio: 0.1
+    min_lr_ratio: 0.1
+    lr_scheduler_type: cosine
+    gradient_clipping: true  # llmft parity override: gradient_clipping
+
+  trainer:
+    beta: 0.01
+    loss_type: sigmoid
+    total_epochs: 1
+    save_freq: after_each_epoch
+    test_freq: 5
+    # Each checkpoint (model shards, AdamW state, hf_model) is ~1 TB, so only the newest is kept.
+    max_ckpt_to_keep: 1
+    logging_steps: 1  # llmft parity override: logging_steps

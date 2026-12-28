@@ -107,13 +107,9 @@
         "fine-tuning/llama/llmft_llama3_3_70b_instruct_seq4k_gpu_sft_lora",
         "fine-tuning/llama/llmft_llama4_scout_17b_16e_instruct_seq4k_gpu_dpo",
         "fine-tuning/llama/llmft_llama4_scout_17b_16e_instruct_seq4k_gpu_sft_lora",
-        "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-fft",
-        "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-lora",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-35b-a3b-fft",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-35b-a3b-lora",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-32b-lora",
-        "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-fft",
-        "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-lora",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-35b-a3b-fft",
         "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-35b-a3b-lora",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-2-5-14b-instruct-fft",
@@ -121,8 +117,6 @@
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-fft",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-lora",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-8b-lora",
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-fft",
-        "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-lora",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-35b-a3b-fft",
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-35b-a3b-lora",
         "fine-tuning/qwen/llmft_qwen2_5_14b_instruct_seq4k_gpu_dpo_fft",
@@ -207,14 +201,16 @@
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-fft": [
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-14b-fft"
         ],
-        "gpt_oss-0_7_0/": [
-            "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-120b-p5-48xl-4k-tt-lora",
+        "gpt_oss-0_7_0/verl-.*-gpt-oss-20b-": [
             "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-20b-p5-48xl-12k-tt-fft",
             "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-20b-p5-48xl-8k-tt-lora",
             "fine-tuning/gpt_oss-0_7_0/verl-grpo-rlvr-gpt-oss-20b-lora",
-            "fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-120b-p5-48xl-16k-tt-lora",
             "fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-20b-p5-48xl-16k-tt-fft",
             "fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-20b-p5-48xl-34k-tt-lora"
+        ],
+        "gpt_oss-0_7_0/verl-.*-gpt-oss-120b-.*-lora": [
+            "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-120b-p5-48xl-4k-tt-lora",
+            "fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-120b-p5-48xl-16k-tt-lora"
         ],
         "verl-sft-gpt-oss-20b-lora": [],
         "fine-tuning/llama/llmft_llama3_": [
@@ -242,22 +238,6 @@
             "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-35b-a3b-lora",
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-35b-a3b-fft",
             "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-35b-a3b-lora"
-        ],
-        "qwen-3-dot-5-122b-a10b": [
-            "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-fft",
-            "fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-lora",
-            "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-fft",
-            "fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-lora",
-            "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-fft",
-            "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-lora"
-        ],
-        "fine-tuning/gpt_oss-0_7_0/verl-(sft|dpo)-.*-\\d+k-tt-(fft|lora)": [
-            "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-120b-p5-48xl-4k-tt-lora",
-            "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-20b-p5-48xl-12k-tt-fft",
-            "fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-20b-p5-48xl-8k-tt-lora",
-            "fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-120b-p5-48xl-16k-tt-lora",
-            "fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-20b-p5-48xl-16k-tt-fft",
-            "fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-20b-p5-48xl-34k-tt-lora"
         ],
         "fine-tuning/qwen-0_7_0/verl-sft-qwen-3-0-dot-6b-(?!(?:g5-48xl-7k-tt-lora|p4de-24xl-32k-tt-lora|p4d-24xl-24k-tt-lora|g6-48xl-7k-tt-fft|p4d-24xl-14k-tt-fft|p4de-24xl-51k-tt-fft)(?:\\.yaml)?$)": [],
         "fine-tuning/qwen-0_7_0/verl-dpo-qwen-3-0-dot-6b-(?!(?:g5-48xl-7k-tt-lora|g6-12xl-7k-tt-lora|g6e-12xl-14k-tt-lora|p4d-24xl-12k-tt-lora|p4de-24xl-26k-tt-lora|g6-48xl-7k-tt-fft|p5-48xl-12k-tt-fft)(?:\\.yaml)?$)": [],

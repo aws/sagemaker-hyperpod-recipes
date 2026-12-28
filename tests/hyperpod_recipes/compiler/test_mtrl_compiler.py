@@ -86,8 +86,9 @@ def test_all_current_mtrl_git_recipes_compile_to_service_descriptors():
             )
         )
 
-    assert len(compiled) == 6
-    assert sum(target.target_artifact.get("training_type") == "LORA" for target in compiled) == 5
+    assert len(recipes) >= 7
+    assert len(compiled) == len(recipes)
+    assert sum(target.target_artifact.get("training_type") == "LORA" for target in compiled) == len(recipes) - 1
     assert sum(target.target_artifact["job_category"] == "AgentRFTEvaluation" for target in compiled) == 1
     assert all(target.provenance.details["hub_lookup_performed"] is False for target in compiled)
 

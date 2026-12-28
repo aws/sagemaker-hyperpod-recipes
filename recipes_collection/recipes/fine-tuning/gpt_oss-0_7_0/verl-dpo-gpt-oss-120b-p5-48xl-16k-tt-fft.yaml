@@ -1,13 +1,13 @@
-display_name: Qwen 3.5 122B A10B SFT LoRA Fine-Tuning
+display_name: GPT-OSS 120B DPO Full Fine-Tuning (16k)
 instance_types:
 - ml.p5.48xlarge
 run:
   model_type: verl
-  name: verl-sft-qwen-3-dot-5-122b-a10b-lora
+  name: verl-dpo-gpt-oss-120b-fft
   results_dir: ${base_results_dir}/${.name}
 trainer:
   devices: 8
-  num_nodes: 2
+  num_nodes: 4
 training_config:
   checkpoint:
     _target_: verl.trainer.config.CheckpointConfig
@@ -23,21 +23,31 @@ training_config:
     - hf_model
     save_only_adapter_if_lora: true
   data:
+    _target_: verl.utils.dataset.dpo_dataset.DPODataConfig
+    apply_chat_template_kwargs: {}
+    chosen_key: chosen
     custom_cls:
       name: null
       path: null
-    ignore_input_ids_mismatch: false
-    max_length: 32768
+    dataloader_num_workers: 8
+    max_length: 16384
     max_token_len_per_gpu: 32768
-    messages_key: messages
-    micro_batch_size_per_gpu: 2
+    micro_batch_size_per_gpu: 1
     pad_mode: no_padding
-    train_batch_size: 256
+    prompt_key: prompt
+    rejected_key: rejected
+    remove_invalid_samples: false
+    seed: 42
+    shuffle: true
+    train_batch_size: 64
+    train_dataset_name: ''
     train_files: null
     train_max_samples: -1
-    train_val_split_ratio: 1.0
+    train_val_split_ratio: 0.9
     truncation: left
     use_dynamic_bsz: true
+    use_shm: false
+    val_dataset_name: ''
     val_files: null
     val_max_samples: -1
   engine:
@@ -46,19 +56,19 @@ training_config:
     entropy_checkpointing: false
     entropy_from_logits_with_chunking: false
     forward_only: false
-    forward_prefetch: true
+    forward_prefetch: false
     fsdp_size: -1
     full_determinism: false
     model_dtype: bfloat16
     offload_policy: false
-    optimizer_offload: false
-    param_offload: false
+    optimizer_offload: true
+    param_offload: true
     reshard_after_forward: true
     seed: 42
     strategy: fsdp2
     ulysses_sequence_parallel_size: 1
     use_orig_params: false
-    use_torch_compile: false
+    use_torch_compile: true
     wrap_policy:
       min_num_params: 0
   mlflow:
@@ -73,29 +83,21 @@ training_config:
     external_lib: null
     fused_kernel_options:
       impl_backend: torch
+    generation_cfg:
+      max_new_tokens: 2048
+      temperature: 0.6
     hf_config_path: null
     lora_adapter_path: null
-    lora_alpha: 64
-    lora_rank: 32
-    override_config:
-      attn_implementation: flash_attention_2
-    path: Qwen/Qwen3.5-122B-A10B
-    target_modules:
-    - q_proj
-    - k_proj
-    - v_proj
-    - o_proj
-    - gate_proj
-    - up_proj
-    - down_proj
-    target_parameters:
-    - experts.gate_up_proj
-    - experts.down_proj
+    lora_alpha: 16
+    lora_rank: 0
+    override_config: {}
+    path: openai/gpt-oss-120b-bf16
+    target_modules: all-linear
     tiled_mlp:
       enabled: false
       num_shards: 4
     tokenizer_path: null
-    trust_remote_code: true
+    trust_remote_code: false
     use_fused_kernels: false
     use_liger: false
     use_remove_padding: true
@@ -104,20 +106,21 @@ training_config:
     _target_: verl.workers.config.FSDPOptimizerConfig
     betas:
     - 0.9
-    - 0.95
+    - 0.999
     clip_grad: 1.0
-    lr: 5.0e-05
+    gradient_clipping: true
+    lr: 1.0e-06
     lr_scheduler_type: cosine
     lr_warmup_steps: -1
     lr_warmup_steps_ratio: 0.1
-    min_lr_ratio: 0.0
+    min_lr_ratio: 0.1
     num_cycles: 0.5
     optimizer: AdamW
     optimizer_impl: torch.optim
     override_optimizer_config: null
     total_training_steps: -1
     warmup_style: null
-    weight_decay: 0.01
+    weight_decay: 0.0
   profiler:
     _target_: verl.utils.profiler.ProfilerConfig
     all_ranks: false
@@ -149,29 +152,35 @@ training_config:
         stack_depth: ${oc.select:recipes.training_config.global_profiler.global_tool_config.torch_memory.stack_depth,32}
         trace_alloc_max_entries: ${oc.select:recipes.training_config.global_profiler.global_tool_config.torch_memory.trace_alloc_max_entries,100000}
   trainer:
+    beta: 0.01
     default_hdfs_dir: null
     default_local_dir: /opt/ml/model
     device: cuda
-    experiment_name: qwen3_5_122b_a10b_sft_fsdp_lora
+    experiment_name: verl-dpo
+    label_smoothing: 0.0
     logger:
     - console
     - mlflow
     - tensorboard
-    max_ckpt_to_keep: 3
+    logging_steps: 1
+    loss_type: sigmoid
+    max_ckpt_to_keep: 1
     merge_lora_on_final_save: true
     n_gpus_per_node: 8
-    nnodes: 1
+    nnodes: 4
     profile_interval:
     - -1
     - -1
-    project_name: verl_sft_qwen3_5_122b_a10b
+    project_name: verl_dpo
+    reference_free: false
     resume_from_path: null
-    resume_mode: resume_path
-    save_freq: 20
-    test_freq: 10
-    total_epochs: 2
+    resume_mode: auto
+    save_freq: after_each_epoch
+    test_freq: 5
+    total_epochs: 1
     total_training_steps: null
+    training_mode: auto
   trainer_callbacks:
   - _target_: metering_callback.MeteringCallback
     output_path: /opt/ml/metering
-version: 1.0.7
+version: 2.0.0

@@ -336,8 +336,15 @@ POW2_CAP_MODELS = (
     "qwen-3-8b",
     "qwen-3-14b",
     "qwen-3-32b",
+    # GPT-OSS 120B: only its SFT and DPO FFT rungs are capped, not its LoRA rungs.
+    "gpt-oss-120b",
 )
-POW2_CAP_RECIPE_DIRS = ("fine-tuning/llama-0_7_0/", "fine-tuning/deepseek-0_7_0/", "fine-tuning/qwen-0_7_0/")
+POW2_CAP_RECIPE_DIRS = (
+    "fine-tuning/llama-0_7_0/",
+    "fine-tuning/deepseek-0_7_0/",
+    "fine-tuning/qwen-0_7_0/",
+    "fine-tuning/gpt_oss-0_7_0/",
+)
 # Recipes in recipes_collection that publish the power-of-2 cap, per (technique, model). A recipe
 # added for one of these models changes a count, so adding it is a deliberate change.
 EXPECTED_POW2_CAP_RECIPE_COUNTS = {
@@ -381,6 +388,8 @@ EXPECTED_POW2_CAP_RECIPE_COUNTS = {
     ("dpo", "qwen-3-8b"): 4,
     ("dpo", "qwen-3-14b"): 6,
     ("dpo", "qwen-3-32b"): 3,
+    ("sft", "gpt-oss-120b"): 1,
+    ("dpo", "gpt-oss-120b"): 1,
 }
 
 
