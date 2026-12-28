@@ -3,7 +3,7 @@ defaults:
   - _self_
 
 display_name: Qwen 3.5 122B A10B GRPO RLAIF Fine-Tuning
-version: 1.0.5
+version: 1.0.6
 instance_types:
   - ml.p5.48xlarge
 run:
@@ -34,20 +34,26 @@ training_config:
     adv_estimator: grpo
 
   actor_rollout_ref:
+    # Continued customization loads the stage-1 hf_merged, whose experts are saved unfused, so every
+    # rank re-fuses them (~25-34 min per load) and ranks reach the post-load gloo barrier minutes apart.
+    nccl_timeout: 3600
+
     # Actor overrides
     actor:
       use_kl_loss: true
       kl_loss_coef: 0.001
       use_dynamic_bsz: true
       ppo_mini_batch_size: 32
-      ppo_max_token_len_per_gpu: 32768
+      # 16K supported context: a 32768-token micro-batch (2048 + 30720) OOMs on 4x p5 at the full-vocab logits
+      # in update_actor (verl-v1.1.14). Matches the LoRA recipe's 16K.
+      ppo_max_token_len_per_gpu: 16384
       optim:
         lr: 1.0e-05
 
     # Reference model overrides
     ref:
       entropy_from_logits_with_chunking: true
-      log_prob_max_token_len_per_gpu: 32768
+      log_prob_max_token_len_per_gpu: 16384
       fsdp_config:
         param_offload: true
 
@@ -58,7 +64,7 @@ training_config:
       response_length: 2048
       tensor_model_parallel_size: 8
       gpu_memory_utilization: 0.5
-      log_prob_max_token_len_per_gpu: 32768
+      log_prob_max_token_len_per_gpu: 16384
       layered_summon: true
       merge_lora_for_inference: false
       engine_kwargs:

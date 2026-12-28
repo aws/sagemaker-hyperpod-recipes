@@ -1,0 +1,24 @@
+defaults:
+  - /hydra_config/verl-0_7_0/recipe/verl-dpo-gpt-oss-120b-fft
+  - _self_
+
+display_name: "GPT-OSS 120B DPO Full Fine-Tuning (16k)"
+instance_types: ["ml.p5.48xlarge"]
+
+training_config:
+  data:
+    # 16K tokens per side; the per-GPU budget fits one chosen + rejected pair. DPO can't use
+    # Ulysses SP with its reference model, so 32K per side would not fit on 4 x p5.
+    max_length: 16384
+    max_token_len_per_gpu: 32768
+
+  engine:
+    # Without Ulysses SP, params and AdamW state go to host memory so 16K per side fits.
+    param_offload: true
+    optimizer_offload: true
+    # Keep off: it keeps gradients on CPU, and clipping then fails on the NCCL-only process group.
+    offload_policy: false
+
+  trainer:
+    # Must equal trainer.num_nodes: this is the world size declared to verl in verl_config.yaml.
+    nnodes: 4

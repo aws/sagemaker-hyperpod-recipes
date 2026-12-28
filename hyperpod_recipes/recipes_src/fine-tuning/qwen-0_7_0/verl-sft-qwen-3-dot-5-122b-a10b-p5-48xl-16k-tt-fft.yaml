@@ -1,0 +1,18 @@
+defaults:
+  - /hydra_config/verl-0_7_0/recipe/verl-sft-qwen-3-dot-5-122b-a10b-fft
+  - _self_
+
+display_name: "Qwen 3.5 122B A10B SFT Full Fine-Tuning (16k)"
+instance_types: ["ml.p5.48xlarge"]
+
+training_config:
+  data:
+    max_length: 16384
+    # verl packs max_token_len_per_gpu x ulysses_sequence_parallel_size (2) tokens per micro-batch, so 8192 keeps
+    # micro-batches at the 16K supported context. 16384 (32K per micro-batch) hits a Triton OOM in fla's CP
+    # GatedDeltaNet backward (fla/ops/cp/chunk_delta_h.py) on 4x p5 (verl-v1.1.10 to v1.1.13).
+    max_token_len_per_gpu: 8192
+
+  trainer:
+    # Must equal trainer.num_nodes: this is the world size declared to verl in verl_config.yaml.
+    nnodes: 4

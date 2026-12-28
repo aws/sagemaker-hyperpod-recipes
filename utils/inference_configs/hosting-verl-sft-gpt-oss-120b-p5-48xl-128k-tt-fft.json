@@ -1,0 +1,130 @@
+[
+  {
+    "InstanceType": "ml.p4de.24xlarge",
+    "Profile": "Default",
+    "EcrAddress": "763104351884.dkr.ecr.us-west-2.amazonaws.com/djl-inference:0.35.0-lmi17.0.0-cu128",
+    "Environment": {
+      "OPTION_TENSOR_PARALLEL_DEGREE": "8",
+      "OPTION_DTYPE": "bf16",
+      "OPTION_ENABLE_AUTO_TOOL_CHOICE": "true",
+      "OPTION_TOOL_CALL_PARSER": "openai",
+      "OPTION_ROLLING_BATCH": "disable",
+      "OPTION_MAX_ROLLING_BATCH_SIZE": "8",
+      "OPTION_ASYNC_MODE": "true",
+      "OPTION_ENTRYPOINT": "djl_python.lmi_vllm.vllm_async_service",
+      "SAGEMAKER_ENABLE_LOAD_AWARE": "1"
+    },
+    "ComputeResourceRequirements": {
+      "MinMemoryRequiredInMb": 786432,
+      "NumberOfCpuCoresRequired": 72,
+      "NumberOfAcceleratorDevicesRequired": 8
+    }
+  },
+  {
+    "InstanceType": "ml.g6e.48xlarge",
+    "EcrAddress": "763104351884.dkr.ecr.us-west-2.amazonaws.com/djl-inference:0.35.0-lmi17.0.0-cu128",
+    "Environment": {
+      "OPTION_DTYPE": "bf16",
+      "OPTION_GPU_MEMORY_UTILIZATION": "0.85",
+      "OPTION_MAX_MODEL_LEN": "65536",
+      "OPTION_MAX_NUM_BATCHED_TOKENS": "65536",
+      "OPTION_TENSOR_PARALLEL_DEGREE": "8",
+      "OPTION_ENABLE_AUTO_TOOL_CHOICE": "true",
+      "OPTION_TOOL_CALL_PARSER": "openai",
+      "OPTION_ROLLING_BATCH": "disable",
+      "OPTION_MAX_ROLLING_BATCH_SIZE": "8",
+      "OPTION_ASYNC_MODE": "true",
+      "OPTION_ENTRYPOINT": "djl_python.lmi_vllm.vllm_async_service",
+      "SAGEMAKER_ENABLE_LOAD_AWARE": "1"
+    },
+    "ComputeResourceRequirements": {
+      "MinMemoryRequiredInMb": 786432,
+      "NumberOfCpuCoresRequired": 100,
+      "NumberOfAcceleratorDevicesRequired": 8
+    }
+  },
+  {
+    "InstanceType": "ml.p4d.24xlarge",
+    "EcrAddress": "763104351884.dkr.ecr.us-west-2.amazonaws.com/djl-inference:0.35.0-lmi17.0.0-cu128",
+    "Environment": {
+      "OPTION_TENSOR_PARALLEL_DEGREE": "8",
+      "OPTION_DTYPE": "bf16",
+      "OPTION_ENABLE_AUTO_TOOL_CHOICE": "true",
+      "OPTION_TOOL_CALL_PARSER": "openai",
+      "OPTION_GPU_MEMORY_UTILIZATION": "0.85",
+      "OPTION_MAX_MODEL_LEN": "65536",
+      "OPTION_MAX_NUM_BATCHED_TOKENS": "65536",
+      "OPTION_ENFORCE_EAGER": "true",
+      "OPTION_ROLLING_BATCH": "disable",
+      "OPTION_MAX_ROLLING_BATCH_SIZE": "8",
+      "OPTION_ASYNC_MODE": "true",
+      "OPTION_ENTRYPOINT": "djl_python.lmi_vllm.vllm_async_service",
+      "SAGEMAKER_ENABLE_LOAD_AWARE": "1"
+    },
+    "ComputeResourceRequirements": {
+      "MinMemoryRequiredInMb": 786432,
+      "NumberOfCpuCoresRequired": 72,
+      "NumberOfAcceleratorDevicesRequired": 8
+    }
+  },
+  {
+    "InstanceType": "ml.p5.48xlarge",
+    "EcrAddress": "763104351884.dkr.ecr.us-west-2.amazonaws.com/djl-inference:0.35.0-lmi17.0.0-cu128",
+    "Environment": {
+      "OPTION_TENSOR_PARALLEL_DEGREE": "8",
+      "OPTION_DTYPE": "bf16",
+      "OPTION_ENABLE_AUTO_TOOL_CHOICE": "true",
+      "OPTION_TOOL_CALL_PARSER": "openai",
+      "OPTION_ROLLING_BATCH": "disable",
+      "OPTION_MAX_ROLLING_BATCH_SIZE": "8",
+      "OPTION_ASYNC_MODE": "true",
+      "OPTION_ENTRYPOINT": "djl_python.lmi_vllm.vllm_async_service",
+      "SAGEMAKER_ENABLE_LOAD_AWARE": "1"
+    },
+    "ComputeResourceRequirements": {
+      "MinMemoryRequiredInMb": 1048576,
+      "NumberOfCpuCoresRequired": 100,
+      "NumberOfAcceleratorDevicesRequired": 8
+    }
+  },
+  {
+    "InstanceType": "ml.p5e.48xlarge",
+    "EcrAddress": "763104351884.dkr.ecr.us-west-2.amazonaws.com/djl-inference:0.35.0-lmi17.0.0-cu128",
+    "Environment": {
+      "OPTION_TENSOR_PARALLEL_DEGREE": "8",
+      "OPTION_DTYPE": "bf16",
+      "OPTION_ENABLE_AUTO_TOOL_CHOICE": "true",
+      "OPTION_TOOL_CALL_PARSER": "openai",
+      "OPTION_ROLLING_BATCH": "disable",
+      "OPTION_MAX_ROLLING_BATCH_SIZE": "8",
+      "OPTION_ASYNC_MODE": "true",
+      "OPTION_ENTRYPOINT": "djl_python.lmi_vllm.vllm_async_service",
+      "SAGEMAKER_ENABLE_LOAD_AWARE": "1"
+    },
+    "ComputeResourceRequirements": {
+      "MinMemoryRequiredInMb": 1048576,
+      "NumberOfCpuCoresRequired": 100,
+      "NumberOfAcceleratorDevicesRequired": 8
+    }
+  },
+  {
+    "InstanceType": "ml.p5en.48xlarge",
+    "EcrAddress": "763104351884.dkr.ecr.us-west-2.amazonaws.com/djl-inference:0.35.0-lmi17.0.0-cu128",
+    "Environment": {
+      "OPTION_TENSOR_PARALLEL_DEGREE": "8",
+      "OPTION_DTYPE": "bf16",
+      "OPTION_ENABLE_AUTO_TOOL_CHOICE": "true",
+      "OPTION_TOOL_CALL_PARSER": "openai",
+      "OPTION_ROLLING_BATCH": "disable",
+      "OPTION_MAX_ROLLING_BATCH_SIZE": "8",
+      "OPTION_ASYNC_MODE": "true",
+      "OPTION_ENTRYPOINT": "djl_python.lmi_vllm.vllm_async_service",
+      "SAGEMAKER_ENABLE_LOAD_AWARE": "1"
+    },
+    "ComputeResourceRequirements": {
+      "MinMemoryRequiredInMb": 1048576,
+      "NumberOfCpuCoresRequired": 100,
+      "NumberOfAcceleratorDevicesRequired": 8
+    }
+  }
+]

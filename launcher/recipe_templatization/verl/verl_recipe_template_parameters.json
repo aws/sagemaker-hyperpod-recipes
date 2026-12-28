@@ -627,7 +627,27 @@
             },
             "override_parameters": {
                 "learning_rate": {
-                    "min": 1e-07
+                    "min": 1e-07,
+                    "conditional_constraints": {
+                        "max": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": 1e-05,
+                                "default": 0.001
+                            }
+                        },
+                        "step": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": 1e-06,
+                                "default": 0.0001
+                            }
+                        },
+                        "description": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": "Step size for weight updates during optimization. Controls how much model weights change per gradient step. Full fine-tuning of this MoE model is validated at 1e-5, the maximum allowed.",
+                                "default": "Step size for weight updates during optimization. Controls how much model weights change per gradient step. Set lower for RL (e.g., 1e-5) to avoid policy collapse; higher for SFT/DPO (e.g., 1e-4)."
+                            }
+                        }
+                    }
                 },
                 "global_batch_size": {
                     "enum": [
@@ -715,7 +735,27 @@
             },
             "override_parameters": {
                 "learning_rate": {
-                    "min": 1e-07
+                    "min": 1e-07,
+                    "conditional_constraints": {
+                        "max": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": 1e-05,
+                                "default": 0.001
+                            }
+                        },
+                        "step": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": 1e-06,
+                                "default": 0.0001
+                            }
+                        },
+                        "description": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": "Step size for weight updates during optimization. Controls how much model weights change per gradient step. Full fine-tuning of this MoE model is validated at 1e-5, the maximum allowed.",
+                                "default": "Step size for weight updates during optimization. Controls how much model weights change per gradient step. Set lower for RL (e.g., 1e-5) to avoid policy collapse; higher for SFT/DPO (e.g., 1e-4)."
+                            }
+                        }
+                    }
                 },
                 "global_batch_size": {
                     "enum": [
@@ -1166,7 +1206,27 @@
                 "learning_rate": {
                     "min": 1e-07,
                     "default": 5e-05,
-                    "description": "Step size for weight updates during optimization. Controls how much model weights change per gradient step."
+                    "description": "Step size for weight updates during optimization. Controls how much model weights change per gradient step.",
+                    "conditional_constraints": {
+                        "max": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": 1e-05,
+                                "default": 0.001
+                            }
+                        },
+                        "step": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": 1e-06,
+                                "default": 0.0001
+                            }
+                        },
+                        "description": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": "Step size for weight updates during optimization. Controls how much model weights change per gradient step. Full fine-tuning of this MoE model is validated at the 1e-6 default; at 1e-5, the maximum allowed, long preference pairs (about 12K tokens per side) diverged.",
+                                "default": "Step size for weight updates during optimization. Controls how much model weights change per gradient step."
+                            }
+                        }
+                    }
                 },
                 "global_batch_size": {
                     "enum": [
@@ -1265,7 +1325,27 @@
                 "learning_rate": {
                     "min": 1e-07,
                     "default": 5e-05,
-                    "description": "Step size for weight updates during optimization. Controls how much model weights change per gradient step."
+                    "description": "Step size for weight updates during optimization. Controls how much model weights change per gradient step.",
+                    "conditional_constraints": {
+                        "max": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": 1e-05,
+                                "default": 0.001
+                            }
+                        },
+                        "step": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": 1e-06,
+                                "default": 0.0001
+                            }
+                        },
+                        "description": {
+                            "Model_ID": {
+                                "openai-reasoning-gpt-oss-120b": "Step size for weight updates during optimization. Controls how much model weights change per gradient step. Full fine-tuning of this MoE model is validated at the 1e-6 default; at 1e-5, the maximum allowed, long preference pairs (about 12K tokens per side) diverged.",
+                                "default": "Step size for weight updates during optimization. Controls how much model weights change per gradient step."
+                            }
+                        }
+                    }
                 },
                 "global_batch_size": {
                     "enum": [

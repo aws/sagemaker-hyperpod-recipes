@@ -11,7 +11,7 @@ defaults:
   - _self_
 
 display_name: "Qwen 3.6 27B SFT LoRA Fine-Tuning (32k)"
-version: 1.0.0
+version: 1.0.1
 # 32K fits only on the 141 GB H200 GPUs; 80 GB GPUs run out of memory.
 instance_types: ["ml.p5en.48xlarge", "ml.p5e.48xlarge"]
 

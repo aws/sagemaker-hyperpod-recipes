@@ -4,13 +4,15 @@ Renders every verl recipe with Hydra and asserts the static invariants each verl
 recipe must satisfy before merge:
 
   * token-gate min (qwen-3-4b bug) -> "recipes right": min(all *_max_token_len_per_gpu,
-                                      each credited by its section's ulysses_sp) must be
-                                      >= the sequence length verl packs. Under Ulysses SP
-                                      a sequence is sharded across sp ranks, so verl
-                                      compares gate * sp against the packed sequence.
+                                      each credited by its section's ulysses_sp and Megatron
+                                      cp) must be >= the sequence length verl packs. Under
+                                      Ulysses SP or Megatron CP a sequence is sharded across
+                                      ranks, so verl compares gate * sp (or * cp on
+                                      Megatron) against the packed sequence.
   * default lengths within budget  -> "recipes right": the recipe's baked prompt+response
                                       (RL) / max_length (SFT/DPO) must not exceed its
-                                      budget (max_token_len_per_gpu * sp) -- the ceiling
+                                      budget (max_token_len_per_gpu * sp, or * cp on
+                                      Megatron) -- the ceiling
                                       the UI enforces the length overrides against.
   * max_num_batched_tokens          -> "will it start" on verl 0.5: the vLLM cap must
                                       cover (max_model_len or prompt+response) under
@@ -71,10 +73,12 @@ def resolve_container(recipe_rel_path: str):
 
 
 # The six *_max_token_len_per_gpu gates. verl asserts each (credited by its section's
-# ulysses_sequence_parallel_size) >= the packed sequence: dp_actor.py scales the gate by
-# sp before the packing assert, because under Ulysses SP a single sequence is sharded
-# across sp ranks. _collect_gates applies the gate * sp credit; _sp_for_gate maps each
-# gate to the sp that shards it (the policy workers share the actor's sp).
+# ulysses_sequence_parallel_size, or megatron.context_parallel_size on Megatron) >= the
+# packed sequence: dp_actor.py scales the gate by sp, and megatron_actor.py by cp, before
+# the packing assert, because under Ulysses SP or Megatron CP a single sequence is sharded
+# across ranks. _collect_gates applies the gate * sp * cp credit; _sp_for_gate and
+# _cp_for_gate map each gate to the sp and cp that shard it (the policy workers share the
+# actor's).
 GATE_PATHS = (
     ("actor_rollout_ref", "actor", "ppo_max_token_len_per_gpu"),
     ("actor_rollout_ref", "ref", "log_prob_max_token_len_per_gpu"),
@@ -97,10 +101,10 @@ CONTAINER_KEY_TO_REGIONAL = {
 # independently as each image ships, so they are not expected to share a tag.
 REGIONAL_KEY_TO_TAG = {
     "verl": "verl-v1.0.0",
-    "verl-0.7.0": "verl-v1.1.13",
-    "verl-0.7.0-vllm012": "verl-v1.1.13",
-    "verl-0.7.0-tf58": "verl-v1.1.13",
-    "verl-0.7.0-megatron": "verl-v1.1.13",
+    "verl-0.7.0": "verl-v1.1.14",
+    "verl-0.7.0-vllm012": "verl-v1.1.14",
+    "verl-0.7.0-tf58": "verl-v1.1.14",
+    "verl-0.7.0-megatron": "verl-v1.1.14",
     "verl-0.9.0": "verl-v1.0.5",
 }
 # Generations with no prod image yet. Their recipes are JumpStart-excluded
@@ -185,18 +189,39 @@ def _sp_for_gate(tc: dict, path: tuple) -> int:
     return sp if isinstance(sp, int) and sp > 0 else 1
 
 
+def _megatron_cp(section: dict | None) -> int:
+    """megatron.context_parallel_size of an RL worker section (actor/critic/reward_model) on Megatron, else 1."""
+    if not isinstance(section, dict) or section.get("strategy") != "megatron":
+        return 1
+    cp = _get(section, "megatron", "context_parallel_size")
+    return cp if isinstance(cp, int) and cp > 0 else 1
+
+
+def _cp_for_gate(tc: dict, path: tuple) -> int:
+    """Megatron context_parallel_size that shards the sequence for this gate (1 off Megatron).
+
+    Same section mapping as _sp_for_gate: actor_rollout_ref.* gates credit the actor's cp.
+    verl's ref worker multiplies by its own megatron.context_parallel_size, which the recipes
+    set to ${oc.select:recipes.training_config.actor_rollout_ref.actor.megatron.context_parallel_size,1}.
+    That resolves to the actor's cp when the recipe is resolved under its `recipes` root, as the
+    launcher and the verl compiler do, but _render leaves it unresolved, so the actor's cp is
+    read here."""
+    section = _get(tc, "actor_rollout_ref", "actor") if path[0] == "actor_rollout_ref" else _get(tc, path[0])
+    return _megatron_cp(section)
+
+
 def _collect_gates(tc: dict) -> dict[str, int]:
     """{dotted-path: effective gate} for every *_max_token_len_per_gpu gate present.
 
-    Effective gate = raw gate * that section's ulysses_sequence_parallel_size. Under
-    Ulysses SP a single sequence is sharded across sp ranks, so verl compares
-    gate * sp against the packed sequence (dp_actor scales the gate by sp before the
-    assert). sp defaults to 1."""
+    Effective gate = raw gate * that section's ulysses_sequence_parallel_size * its
+    Megatron context_parallel_size. Under Ulysses SP or Megatron CP a single sequence
+    is sharded across ranks, so verl compares the gate scaled by sp (dp_actor) or cp
+    (megatron_actor) against the packed sequence. sp and cp default to 1."""
     gates = {}
     for path in GATE_PATHS:
         val = _get(tc, *path)
         if isinstance(val, int):
-            gates[".".join(path)] = val * _sp_for_gate(tc, path)
+            gates[".".join(path)] = val * _sp_for_gate(tc, path) * _cp_for_gate(tc, path)
     return gates
 
 
@@ -223,22 +248,34 @@ _TOKEN_GATE_PARAMS = [
 
 
 def _budget(tc: dict) -> int | None:
-    """The recipe's sequence-length budget = max_token_len_per_gpu * ulysses_sp.
+    """The recipe's sequence-length budget = max_token_len_per_gpu * ulysses_sp, or * megatron_cp on Megatron.
 
     Mirrors VerlRecipeTemplateProcessor._extract_context_length: RL uses the actor's
-    ppo_max_token_len_per_gpu and ulysses_sequence_parallel_size; SFT/DPO use
-    data.max_token_len_per_gpu and engine.ulysses_sequence_parallel_size. sp defaults
-    to 1. Returns None when the token-budget field is absent."""
+    ppo_max_token_len_per_gpu and either its ulysses_sequence_parallel_size or, on Megatron,
+    its megatron.context_parallel_size; SFT/DPO use data.max_token_len_per_gpu and either
+    engine.ulysses_sequence_parallel_size or, on Megatron (by strategy or McoreEngineConfig
+    _target_), engine.context_parallel_size. verl packs Megatron batches by cp alone, so sp is
+    not credited there. sp and cp default to 1. Returns None when the token-budget field is
+    absent."""
     if _is_rl(tc):
         gate = _get(tc, "actor_rollout_ref", "actor", "ppo_max_token_len_per_gpu")
-        sp = _get(tc, "actor_rollout_ref", "actor", "ulysses_sequence_parallel_size")
+        actor = _get(tc, "actor_rollout_ref", "actor") or {}
+        on_megatron = actor.get("strategy") == "megatron"
+        sp = None if on_megatron else actor.get("ulysses_sequence_parallel_size")
+        cp = _megatron_cp(actor)
     else:
         gate = _get(tc, "data", "max_token_len_per_gpu")
-        sp = _get(tc, "engine", "ulysses_sequence_parallel_size")
+        engine = tc.get("engine") or {}
+        on_megatron = (
+            engine.get("strategy") == "megatron" or engine.get("_target_") == "verl.workers.config.McoreEngineConfig"
+        )
+        sp = None if on_megatron else engine.get("ulysses_sequence_parallel_size")
+        cp = engine.get("context_parallel_size") if on_megatron else None
+        cp = cp if isinstance(cp, int) and cp > 0 else 1
     if not isinstance(gate, int) or gate <= 0:
         return None
     sp = sp if isinstance(sp, int) and sp > 0 else 1
-    return gate * sp
+    return gate * sp * cp
 
 
 def _packed_sequence_length(tc: dict) -> int | None:
@@ -267,15 +304,16 @@ def _packed_sequence_length(tc: dict) -> int | None:
 
 @pytest.mark.parametrize("rel", _TOKEN_GATE_PARAMS)
 def test_token_gates_ge_sequence_length(rel):
-    """qwen-3-4b bug class: min(all *_max_token_len_per_gpu * ulysses_sp) must be >= the
-    packed sequence.
+    """qwen-3-4b bug class: min(all *_max_token_len_per_gpu * ulysses_sp * megatron_cp) must
+    be >= the packed sequence.
 
-    verl asserts each gate * sp >= max_seq_len at the first training step
+    verl asserts each credited gate >= max_seq_len at the first training step
     (seqlen_balancing: "max_token_len must be greater than the sequence length"; dp_actor
-    scales the gate by ulysses_sequence_parallel_size before the assert).
+    scales the gate by ulysses_sequence_parallel_size, and megatron_actor by
+    megatron.context_parallel_size, before the assert).
     """
     tc = _render(rel)["training_config"]
-    gates = _collect_gates(tc)  # already credited by ulysses_sp
+    gates = _collect_gates(tc)  # already credited by ulysses_sp and megatron_cp
     if not gates:
         pytest.skip("no token-length gates in this recipe")
     seq_len = _packed_sequence_length(tc)
@@ -283,8 +321,8 @@ def test_token_gates_ge_sequence_length(rel):
     offenders = {name: val for name, val in gates.items() if val < seq_len}
     assert not offenders, (
         f"{rel}: token gate(s) below packed sequence length {seq_len} "
-        f"(rollout.prompt_length+response_length): {offenders} (values shown are gate * ulysses_sp). "
-        f"verl asserts every *_max_token_len_per_gpu * sp >= seq; the min effective gate is the "
+        f"(rollout.prompt_length+response_length): {offenders} (values shown are gate * ulysses_sp * megatron_cp). "
+        f"verl asserts every *_max_token_len_per_gpu * sp (or * cp on Megatron) >= seq; the min effective gate is the "
         f"ceiling (this is the qwen-3-4b gate-bug class)."
     )
 
@@ -320,7 +358,7 @@ def test_max_num_batched_tokens_covers_model_len(rel):
 def test_default_lengths_within_budget(rel):
     """The recipe's baked default lengths must not exceed its sequence-length budget.
 
-    budget = max_token_len_per_gpu * ulysses_sp -- the ceiling published as the length
+    budget = max_token_len_per_gpu * ulysses_sp (or * megatron_cp on Megatron) -- the ceiling published as the length
     override params' constraint.max, which the UI enforces prompt+response (RL) /
     dataset_max_len (SFT/DPO) against. The form pre-fills these baked defaults, so a baked
     prompt+response (RL) / max_length (SFT/DPO) above the budget would load the form in an
@@ -333,9 +371,10 @@ def test_default_lengths_within_budget(rel):
     assert seq_len is not None, f"{rel}: could not derive baked sequence length"
     assert seq_len <= budget, (
         f"{rel}: baked default sequence {seq_len} exceeds budget {budget} "
-        f"(max_token_len_per_gpu * ulysses_sp). The UI pre-fills the baked default and enforces "
+        f"(max_token_len_per_gpu * ulysses_sp, or * megatron_cp on Megatron). The UI pre-fills the baked default and enforces "
         f"prompt+response <= budget, so this recipe would load in an invalid state. "
-        f"Fix: raise max_token_len_per_gpu (or ulysses_sp), or lower the baked lengths."
+        f"Fix: raise max_token_len_per_gpu (or ulysses_sp; on Megatron, context_parallel_size), "
+        f"or lower the baked lengths."
     )
 
 
@@ -413,7 +452,7 @@ def _pow2_cap(rel: str, tc: dict) -> int | None:
 @pytest.mark.parametrize("rel", RELS)
 def test_override_max_equals_budget(rel):
     """Every verl recipe publishes each length override param's `max` == its budget
-    (max_token_len_per_gpu * ulysses_sp) -- the ceiling the UI enforces prompt+response (RL) /
+    (max_token_len_per_gpu * ulysses_sp, or * megatron_cp on Megatron) -- the ceiling the UI enforces prompt+response (RL) /
     dataset_max_len (SFT/DPO) against. The power-of-2-capped Llama/DeepSeek recipes publish
     their power-of-2 length instead (_pow2_cap)."""
     tc = _render(rel)["training_config"]
@@ -422,7 +461,9 @@ def test_override_max_equals_budget(rel):
         pytest.skip("no token budget in this recipe")
     pow2_cap = _pow2_cap(rel, tc)
     ceiling = pow2_cap if pow2_cap is not None else budget
-    source = "power-of-2 length" if pow2_cap is not None else "budget (max_token_len_per_gpu * ulysses_sp)"
+    source = (
+        "power-of-2 length" if pow2_cap is not None else "budget (max_token_len_per_gpu * ulysses_sp or megatron_cp)"
+    )
     override_params, _ = _published(rel)
     present = [p for p in _LENGTH_PARAMS if p in override_params]
     assert present, f"{rel}: exposes a budget but publishes no length override param"
@@ -435,7 +476,7 @@ def test_override_max_equals_budget(rel):
 @pytest.mark.parametrize("rel", RELS)
 def test_sequence_length_uses_budget_calculation(rel):
     """The SequenceLength metadata is derived from the budget: the processor's
-    _extract_context_length equals max_token_len_per_gpu * ulysses_sp, and the published label
+    _extract_context_length equals _budget (max_token_len_per_gpu * ulysses_sp, or * megatron_cp on Megatron), and the published label
     is that budget bucketed by format_sequence_length. The power-of-2-capped Llama/DeepSeek
     recipes take their label from their power-of-2 length instead (_pow2_cap)."""
     full = _render(rel)
@@ -446,7 +487,7 @@ def test_sequence_length_uses_budget_calculation(rel):
     # _extract_context_length takes the FULL recipe cfg (it reads .training_config itself)
     assert (
         _LENGTH_PROC._extract_context_length(full) == budget
-    ), f"{rel}: _extract_context_length != max_token_len_per_gpu * ulysses_sp ({budget})"
+    ), f"{rel}: _extract_context_length != max_token_len_per_gpu * ulysses_sp or megatron_cp ({budget})"
     _, metadata = _published(rel)
     pow2_cap = _pow2_cap(rel, tc)
     label_source = pow2_cap if pow2_cap is not None else budget
@@ -507,6 +548,71 @@ def test_sp_for_gate_credits_the_right_section():
     # actor sp absent -> defaults to 1 (so actor_rollout_ref.* gates all fall back to 1)
     tc_no_sp = {"actor_rollout_ref": {"actor": {}}}
     assert _sp_for_gate(tc_no_sp, ("actor_rollout_ref", "rollout", "log_prob_max_token_len_per_gpu")) == 1
+
+
+def test_cp_for_gate_credits_the_right_section():
+    """The cp-credit mapping, beside the sp one: every actor_rollout_ref.* gate credits the
+    ACTOR's Megatron cp (the ref's own cp is an interpolation of it that _render leaves
+    unresolved); critic and reward_model use their own. cp counts only when the section's
+    strategy is megatron; absent -> 1."""
+    tc = {
+        "actor_rollout_ref": {
+            "actor": {"strategy": "megatron", "megatron": {"context_parallel_size": 2}},
+            "ref": {"strategy": "megatron", "megatron": {"context_parallel_size": "${oc.select:...,1}"}},
+            "rollout": {},
+        },
+        "critic": {"strategy": "megatron", "megatron": {"context_parallel_size": 4}},
+        "reward_model": {"strategy": "fsdp", "megatron": {"context_parallel_size": 8}},  # not Megatron
+    }
+    assert _cp_for_gate(tc, ("actor_rollout_ref", "actor", "ppo_max_token_len_per_gpu")) == 2
+    assert _cp_for_gate(tc, ("actor_rollout_ref", "ref", "log_prob_max_token_len_per_gpu")) == 2
+    assert _cp_for_gate(tc, ("actor_rollout_ref", "rollout", "log_prob_max_token_len_per_gpu")) == 2
+    assert _cp_for_gate(tc, ("critic", "ppo_max_token_len_per_gpu")) == 4
+    assert _cp_for_gate(tc, ("reward_model", "forward_max_token_len_per_gpu")) == 1
+    tc["actor_rollout_ref"]["actor"]["ppo_max_token_len_per_gpu"] = 1000
+    tc["actor_rollout_ref"]["ref"]["log_prob_max_token_len_per_gpu"] = 1000
+    tc["critic"]["ppo_max_token_len_per_gpu"] = 1000
+    tc["reward_model"]["forward_max_token_len_per_gpu"] = 1000
+    assert _collect_gates(tc) == {
+        "actor_rollout_ref.actor.ppo_max_token_len_per_gpu": 2000,
+        "actor_rollout_ref.ref.log_prob_max_token_len_per_gpu": 2000,
+        "critic.ppo_max_token_len_per_gpu": 4000,
+        "reward_model.forward_max_token_len_per_gpu": 1000,
+    }
+
+
+@pytest.mark.parametrize(
+    "engine, expected",
+    [
+        ({"strategy": "megatron", "context_parallel_size": 2}, 2048),
+        ({"_target_": "verl.workers.config.McoreEngineConfig", "context_parallel_size": 2}, 2048),
+        # On Megatron verl packs by cp alone, so a Ulysses sp is not credited.
+        (
+            {
+                "_target_": "verl.workers.config.McoreEngineConfig",
+                "context_parallel_size": 2,
+                "ulysses_sequence_parallel_size": 4,
+            },
+            2048,
+        ),
+        # Off Megatron, cp is not credited and sp is.
+        ({"strategy": "fsdp", "context_parallel_size": 2, "ulysses_sequence_parallel_size": 4}, 4096),
+    ],
+)
+def test_budget_sft_megatron_cp(engine, expected):
+    """_budget's SFT/DPO branch: Megatron detected by strategy or by McoreEngineConfig _target_."""
+    assert _budget({"data": {"max_token_len_per_gpu": 1024}, "engine": engine}) == expected
+
+
+def test_budget_rl_megatron_cp_without_sp():
+    """_budget's RL branch on Megatron credits the actor's cp and not its Ulysses sp."""
+    actor = {
+        "ppo_max_token_len_per_gpu": 1024,
+        "strategy": "megatron",
+        "ulysses_sequence_parallel_size": 4,
+        "megatron": {"context_parallel_size": 2},
+    }
+    assert _budget({"actor_rollout_ref": {"actor": actor}}) == 2048
 
 
 # verl 0.9 recipes are JumpStart-excluded, so discover_recipes() (RELS) never yields them.

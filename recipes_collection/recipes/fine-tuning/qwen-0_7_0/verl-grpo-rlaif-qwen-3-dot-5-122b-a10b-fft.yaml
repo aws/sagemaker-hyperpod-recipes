@@ -100,7 +100,7 @@ training_config:
         loss_mode: vanilla
         ppo_kl_coef: 0.1
       ppo_epochs: 1
-      ppo_max_token_len_per_gpu: 32768
+      ppo_max_token_len_per_gpu: 16384
       ppo_micro_batch_size: null
       ppo_micro_batch_size_per_gpu: null
       ppo_mini_batch_size: 32
@@ -173,7 +173,7 @@ training_config:
       use_liger: false
       use_remove_padding: true
       use_shm: false
-    nccl_timeout: 600
+    nccl_timeout: 3600
     ref:
       _target_: verl.workers.config.FSDPActorConfig
       entropy_checkpointing: false
@@ -199,7 +199,7 @@ training_config:
         use_torch_compile: true
         wrap_policy:
           min_num_params: 0
-      log_prob_max_token_len_per_gpu: 32768
+      log_prob_max_token_len_per_gpu: 16384
       log_prob_micro_batch_size: null
       log_prob_micro_batch_size_per_gpu: null
       log_prob_use_dynamic_bsz: ${oc.select:recipes.training_config.actor_rollout_ref.actor.use_dynamic_bsz,true}
@@ -268,7 +268,7 @@ training_config:
       ignore_eos: false
       layered_summon: true
       load_format: safetensors
-      log_prob_max_token_len_per_gpu: 32768
+      log_prob_max_token_len_per_gpu: 16384
       log_prob_micro_batch_size: null
       log_prob_micro_batch_size_per_gpu: null
       log_prob_use_dynamic_bsz: ${oc.select:recipes.training_config.actor_rollout_ref.actor.use_dynamic_bsz,true}
@@ -688,4 +688,4 @@ training_config:
     validation_data_dir: null
   transfer_queue:
     enable: false
-version: 1.0.5
+version: 1.0.6

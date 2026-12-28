@@ -1,0 +1,75 @@
+# @package recipes
+defaults:
+  - /hydra_config/verl-0_7_0/sft/default
+  - /hydra_config/verl-0_7_0/sft/data/default
+  - /hydra_config/verl-0_7_0/model/hf_model
+  - /hydra_config/verl-0_7_0/engine/fsdp
+  - /hydra_config/verl-0_7_0/optim/fsdp
+  - /hydra_config/verl-0_7_0/sft/trainer/default
+  - /hydra_config/verl-0_7_0/profiler/profiler
+  - /hydra_config/verl-0_7_0/sft/checkpoint/default
+  - _self_
+
+version: 2.0.0
+
+run:
+  name: verl-sft-gpt-oss-120b-fft
+
+trainer:
+  # 117B full fine-tuning does not fit one node: weights, gradients and AdamW state exceed its 640 GB.
+  num_nodes: 4
+
+training_config:
+  data:
+    # Keep true: with false, multi-turn harmony rows train earlier assistant turns to end in
+    # <|end|> (not a stop token), and rows the turn aligner cannot match raise an error.
+    ignore_input_ids_mismatch: true
+    # Must be >= total GPUs (nodes x 8), or verl floors the per-rank batch to 0.
+    train_batch_size: 32
+    micro_batch_size_per_gpu: 1
+    truncation: left
+    train_max_samples: -1
+    val_max_samples: -1
+    train_val_split_ratio: 0.9
+    train_dataset_name: ""  # llmft parity override: training_data_name
+    val_dataset_name: ""  # llmft parity override: validation_data_name
+    seed: 42  # llmft parity override: seed
+
+  model:
+    path: openai/gpt-oss-120b-bf16
+    # use_liger fuses cross-entropy, so the 201K-vocabulary logits are never materialized in full.
+    use_liger: true
+    trust_remote_code: true
+    # gpt-oss needs this attention-sink kernel. Offline it loads only from the image's kernel
+    # cache (KERNELS_CACHE), which must hold a build for the image's torch.
+    override_config:
+      attn_implementation: kernels-community/vllm-flash-attn3
+    generation_cfg:  # llmft parity override: temperature, max_response_length
+      temperature: 0.6
+      max_new_tokens: 2048
+
+  engine:
+    strategy: fsdp2
+    # No fp32 master copy, so AdamW steps under half a bf16 ulp are dropped; mind that before
+    # lowering lr (fp32 weights would cost memory and context length).
+    model_dtype: bf16
+    forward_prefetch: true
+
+  optim:
+    # 1e-5: at 1e-4 the gpt-oss-120b SFT FFT loss drifts. The learning_rate override is capped
+    # for this model in verl_recipe_template_parameters.json.
+    lr: 1.0e-5
+    lr_warmup_steps_ratio: 0.1
+    weight_decay: 0.0
+    betas: [0.9, 0.95]
+    lr_scheduler_type: cosine
+    gradient_clipping: true  # llmft parity override: gradient_clipping
+
+  trainer:
+    project_name: verl_sft_gpt_oss_120b
+    experiment_name: gpt_oss_120b_sft_fsdp_fft
+    total_epochs: 1
+    # Each checkpoint (model shards, AdamW state, hf_model) is ~1 TB, so only the newest is kept.
+    max_ckpt_to_keep: 1
+    resume_mode: resume_path
+    logging_steps: 1  # llmft parity override: logging_steps

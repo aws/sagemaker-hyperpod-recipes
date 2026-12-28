@@ -183,9 +183,11 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
 
     @staticmethod
     def _is_megatron_engine_recipe(recipe_cfg) -> bool:
-        """True for a recipe whose training_config.engine.strategy is megatron."""
+        """True for a recipe on the Megatron engine: training_config.engine.strategy is megatron,
+        or engine._target_ is McoreEngineConfig (the 0.7.0 Nemotron SFT and DPO recipes, which do not write strategy).
+        """
         engine = (recipe_cfg.get("training_config") or {}).get("engine") or {}
-        return engine.get("strategy") == "megatron"
+        return engine.get("strategy") == "megatron" or engine.get("_target_") == "verl.workers.config.McoreEngineConfig"
 
     @classmethod
     def _uses_nemotron_templates(cls, recipe_file_path: str, recipe_cfg) -> bool:
@@ -237,6 +239,8 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
         "verl-dpo-qwen-3-8b-",
         "verl-dpo-qwen-3-14b-",
         "verl-dpo-qwen-3-32b-",
+        "verl-sft-gpt-oss-120b-p5-48xl-128k-tt-fft",
+        "verl-dpo-gpt-oss-120b-p5-48xl-16k-tt-fft",
     )
 
     @classmethod
@@ -423,7 +427,7 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
         # SequenceLength is the recipe's supported context: the cap the customer
         # dials up to via max_prompt_length + max_response_length (RL) or
         # dataset_max_len (SFT/DPO). It is the DISPLAY/selection label -- the token
-        # budget (max_token_len_per_gpu * ulysses_sequence_parallel_size) bucketed
+        # budget (max_token_len_per_gpu * sequence-sharding size, see _extract_context_length) bucketed
         # DOWN to the backend power-of-2 enum string ("<n>K") by format_sequence_length.
         # The hub content schema (v2_4_0) enforces this power-of-2 enum, so the label
         # MUST floor to it. The numeric ceiling the UI actually enforces is the length
@@ -554,10 +558,13 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
     # Length override params (RL prompt/response; SFT/DPO dataset_max_len) are
     # dialable up to the recipe's supported sequence length = its effective per-GPU
     # token budget under sequence parallelism:
-    #   budget = max_token_len_per_gpu * ulysses_sequence_parallel_size
-    # (RL reads actor_rollout_ref.actor.ppo_max_token_len_per_gpu and
-    # actor_rollout_ref.actor.ulysses_sequence_parallel_size; SFT/DPO read
-    # data.max_token_len_per_gpu and engine.ulysses_sequence_parallel_size). This is
+    #   budget = max_token_len_per_gpu * ulysses_sequence_parallel_size  (off Megatron)
+    #   budget = max_token_len_per_gpu * megatron_context_parallel_size  (on Megatron)
+    # (RL reads actor_rollout_ref.actor.ppo_max_token_len_per_gpu and either
+    # actor_rollout_ref.actor.ulysses_sequence_parallel_size or, on Megatron,
+    # actor_rollout_ref.actor.megatron.context_parallel_size; SFT/DPO read
+    # data.max_token_len_per_gpu and either engine.ulysses_sequence_parallel_size or, on
+    # Megatron, engine.context_parallel_size). This is
     # published as each length param's override `max` -- the ceiling the UI enforces
     # prompt+response (RL) / dataset_max_len (SFT/DPO) against -- and is NOT floored:
     # the override max must equal the true budget so the UI admits everything the
@@ -570,6 +577,15 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
     # crediting sp would under-state its true ceiling and wrongly reject its own baked
     # lengths. Recipes ship sp=1 by default (the multiplier is then a no-op).
     #
+    # Why * cp, and not * sp, on Megatron: Megatron context parallelism shards a sequence
+    # across cp ranks the same way, and verl packs Megatron batches with
+    # max_token_len_per_gpu * context_parallel_size alone: the Megatron engine (SFT/DPO in
+    # 0.7.0; SFT/DPO and RL in 0.9.0, where RL hands actor.ppo_max_token_len_per_gpu to the
+    # engine) sets sp_size to the CP size, and the 0.7.0 Megatron actor (RL) multiplies by
+    # megatron.context_parallel_size and asserts Ulysses SP is 1. Only Megatron's CP is
+    # credited: the veomni engine packs with its Ulysses size and the torchtitan engine
+    # (0.9.0) with its TP size, so neither credits its context_parallel_size key.
+    #
     # The published SequenceLength *label* is separately bucketed to the power-of-2
     # enum by format_sequence_length(); that label is display / recipe-selection only
     # and is never the enforced ceiling.
@@ -580,30 +596,38 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
     _CONTEXT_LENGTH_BOUND_PARAMS = ("max_prompt_length", "max_response_length", "dataset_max_len")
 
     def _extract_context_length(self, recipe_cfg) -> Optional[int]:
-        """The recipe's supported sequence length = max_token_len_per_gpu * sp.
+        """The recipe's supported sequence length = max_token_len_per_gpu * sp, or * cp on Megatron.
 
         RL reads actor_rollout_ref.actor.ppo_max_token_len_per_gpu and its
         ulysses_sequence_parallel_size; SFT/DPO read data.max_token_len_per_gpu and
-        engine.ulysses_sequence_parallel_size. sp defaults to 1 when absent. Returns
-        None when the token-budget field is absent (non-verl or malformed config),
+        engine.ulysses_sequence_parallel_size. On Megatron (RL: actor.strategy is megatron;
+        SFT/DPO: _is_megatron_engine_recipe) sp is not read and cp, the Megatron
+        context_parallel_size (RL: actor.megatron.context_parallel_size; SFT/DPO:
+        engine.context_parallel_size), is used instead. sp and cp default to 1 when absent.
+        Returns None when the token-budget field is absent (non-verl or malformed config),
         making the clamp a no-op.
         """
         training_config = recipe_cfg.get("training_config")
         if training_config is None:
             return None
 
-        # RL recipes carry the budget under actor_rollout_ref.actor (its sp gates
-        # ppo_max_token_len_per_gpu); SFT/DPO carry it under data (with sp on engine).
+        # RL recipes carry the budget under actor_rollout_ref.actor (its sp, or on Megatron
+        # actor.megatron's cp, gates ppo_max_token_len_per_gpu); SFT/DPO carry it under data
+        # (with sp, or on Megatron cp, on engine).
         actor_rollout_ref = training_config.get("actor_rollout_ref")
         if actor_rollout_ref is not None:
             actor = actor_rollout_ref.get("actor") or {}
             token_budget = actor.get("ppo_max_token_len_per_gpu")
-            sp = actor.get("ulysses_sequence_parallel_size")
+            on_megatron = actor.get("strategy") == "megatron"
+            sp = None if on_megatron else actor.get("ulysses_sequence_parallel_size")
+            cp = (actor.get("megatron") or {}).get("context_parallel_size") if on_megatron else None
         else:
             data = training_config.get("data") or {}
             token_budget = data.get("max_token_len_per_gpu")
             engine = training_config.get("engine") or {}
-            sp = engine.get("ulysses_sequence_parallel_size")
+            on_megatron = self._is_megatron_engine_recipe(recipe_cfg)
+            sp = None if on_megatron else engine.get("ulysses_sequence_parallel_size")
+            cp = engine.get("context_parallel_size") if on_megatron else None
 
         if token_budget is None:
             return None
@@ -611,7 +635,8 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
         if budget <= 0:
             return None
         sp = int(sp) if sp else 1
-        return budget * max(sp, 1)
+        cp = int(cp) if cp else 1
+        return budget * max(sp, 1) * max(cp, 1)
 
     def get_additional_data(self, recipe_file_path: str) -> list:
         """Record this recipe's power-of-2 cap, if it has one, for the duration of the base call.
@@ -675,7 +700,7 @@ class VerlRecipeTemplateProcessor(BaseRecipeTemplateProcessor):
 
         Every other verl recipe gets the raw clamp. The length params carry no static `max`
         in base_override_parameters.json; it is set here to the recipe's effective token
-        budget (max_token_len_per_gpu * ulysses_sequence_parallel_size; not floored), so the
+        budget (_extract_context_length; not floored), so the
         enforced max equals the true sequence length the recipe can serve. No-op when the
         budget can't be computed (the param then stays uncapped) or no length params are
         exposed.

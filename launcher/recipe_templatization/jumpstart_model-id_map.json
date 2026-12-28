@@ -51,6 +51,7 @@
     "verl-grpo-qwen-3-8b-lora": "huggingface-reasoning-qwen3-8b",
     "verl-grpo-qwen-3-32b-lora": "huggingface-reasoning-qwen3-32b",
     "verl-grpo-gpt-oss-120b-lora": "openai-reasoning-gpt-oss-120b",
+    "verl-grpo-gpt-oss-120b-fft": "openai-reasoning-gpt-oss-120b",
     "verl-grpo-gpt-oss-20b-lora": "openai-reasoning-gpt-oss-20b",
     "verl-grpo-nemotron-3-nano-30b-lora": "huggingface-reasoning-nvidia-nemotron-3-nano-30b-a3b-bf16",
     "verl-grpo-nemotron-3-nano-30b-fft": "huggingface-reasoning-nvidia-nemotron-3-nano-30b-a3b-bf16",
@@ -173,6 +174,8 @@
     "mtrl-gemma-4-31b-lora": "huggingface-vlm-gemma-4-31b-it",
     "mtrl-qwen-3-dot-6-27b-lora": "huggingface-vlm-qwen3-6-27b",
     "mtrl-qwen-3-dot-8-27b-lora": "huggingface-vlm-qwen3-8-27b",
+    "mtrl-qwen-3-dot-6-35b-a3b-lora": "huggingface-vlm-qwen3-6-35b-a3b",
+    "mtrl-nvidia-nemotron-3-dot-5-lightning-30b-a3b-bf-16-lora": "huggingface-reasoning-nemotron-3-5-lightning-30b-a3b-bf16",
     "verl-grpo-rlvr-gemma-4-31b-it-lora": "huggingface-vlm-gemma-4-31b-it",
     "verl-grpo-rlvr-gemma-4-26b-it-lora": "huggingface-vlm-gemma-4-26b-a4b-it",
     "verl-grpo-rlvr-gemma-4-e4b-it-lora": "huggingface-vlm-gemma-4-e4b-it",
@@ -241,6 +244,8 @@
     "verl-dpo-gpt-oss-120b-lora": "openai-reasoning-gpt-oss-120b",
     "verl-sft-gpt-oss-20b-fft": "openai-reasoning-gpt-oss-20b",
     "verl-sft-gpt-oss-120b-lora": "openai-reasoning-gpt-oss-120b",
+    "verl-sft-gpt-oss-120b-fft": "openai-reasoning-gpt-oss-120b",
+    "verl-dpo-gpt-oss-120b-fft": "openai-reasoning-gpt-oss-120b",
     "verl-dpo-deepseek-r1-distilled-llama-70b-lora": "deepseek-llm-r1-distill-llama-70b",
     "verl-dpo-deepseek-r1-distilled-llama-8b-fft": "deepseek-llm-r1-distill-llama-8b",
     "verl-dpo-deepseek-r1-distilled-llama-8b-lora": "deepseek-llm-r1-distill-llama-8b",
@@ -300,5 +305,6 @@
     "verl-grpo-rlvr-gemma-4-e2b-it-fft": "huggingface-vlm-gemma-4-e2b-instruct",
     "verl-grpo-rlvr-gemma-4-e2b-it-lora": "huggingface-vlm-gemma-4-e2b-instruct",
     "verl-sft-gemma-4-e2b-it-fft": "huggingface-vlm-gemma-4-e2b-instruct",
-    "verl-sft-gemma-4-e2b-it-lora": "huggingface-vlm-gemma-4-e2b-instruct"
+    "verl-sft-gemma-4-e2b-it-lora": "huggingface-vlm-gemma-4-e2b-instruct",
+    "mtrl-gemma-4-e2b-lora": "huggingface-vlm-gemma-4-e2b-instruct"
 }

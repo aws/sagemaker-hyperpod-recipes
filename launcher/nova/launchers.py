@@ -128,26 +128,6 @@ def get_nova_metadata():
     return nova_metadata[recipe_name]
 
 
-def get_legacy_quoted_recipes():
-    """Nova recipes shipped to Studio with quoted scalar placeholders (frozen snapshot).
-
-    These predate scalar quote-removal and must keep their quotes for backward
-    compatibility. New nova recipes (absent from this list) get quotes stripped.
-    """
-    path = "./launcher/recipe_templatization/nova/nova_legacy_quoted_recipes.json"
-    with open(path, "r") as f:
-        return frozenset(json.load(f))
-
-
-def should_strip_scalar_quotes(recipe_name):
-    """Whether scalar (numeric/boolean) quotes should be stripped for a nova recipe.
-
-    Legacy recipes shipped with quoted placeholders keep their quotes for backward
-    compatibility; new recipes (absent from the frozen list) get scalar quotes stripped.
-    """
-    return recipe_name not in get_legacy_quoted_recipes()
-
-
 def _is_efa_supported(instance_type):
     if instance_type is None:
         return False
@@ -522,11 +502,6 @@ class NovaK8SLauncher:
         ]
         subprocess.run(cmd, check=True)
         recipe_file_path = get_recipe_file_path()
-        recipe_name = get_recipe_name_from_path(recipe_file_path)
-
-        # Legacy nova recipes were shipped to Studio with quoted scalar placeholders and
-        # must keep them for backward compatibility; only strip quotes for new recipes.
-        strip_scalar_quotes = should_strip_scalar_quotes(recipe_name)
 
         # Get override spec from template processor for quote removal
         override_spec = {}
@@ -545,9 +520,7 @@ class NovaK8SLauncher:
             content = path.read_text()
 
             # Remove quotes from scalar (numeric/boolean) parameters in YAML
-            # (skipped for legacy recipes that must keep quoted placeholders).
-            if strip_scalar_quotes:
-                content = remove_quotes_from_scalar_params(content, override_spec)
+            content = remove_quotes_from_scalar_params(content, override_spec)
 
             # Now do string replacements for names, namespaces, etc.
             # Replace following references in content. String replace is followed here instead of templatization because

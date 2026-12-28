@@ -25,10 +25,10 @@ CONTAINER=${CONTAINER}
 NAMESPACE=${NAMESPACE}
 
 # Set run name for training job
-RUN_NAME="verl-sft-qwen-3-dot-5-122b-a10b-lora"
+RUN_NAME="verl-sft-qwen-3-dot-5-122b-a10b-fft"
 
 HYDRA_FULL_ERROR=1 python3 ${SAGEMAKER_TRAINING_LAUNCHER_DIR}/main.py \
-    recipes=fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-lora \
+    recipes=fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-p5-48xl-16k-tt-fft \
     base_results_dir="${SAGEMAKER_TRAINING_LAUNCHER_DIR}/results" \
     run.name="${RUN_NAME}" \
     cluster=k8s \

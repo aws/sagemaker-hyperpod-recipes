@@ -245,11 +245,25 @@ This document provides a comprehensive catalog of all available recipes organize
 
 ### Gemma Models
 
+#### Gemma 4 E2b Instruct
+
+| Model | Framework | Technique | Adapter | Seq Length | Nodes | Instance Type | Recipe | Launcher Script |
+|-----|-----|-----|-----|-----|-----|-----|-----|-----|
+| Agentic RFT for Gemma 4 E2B Lora | mtrl | Agentic RFT | LoRA | 65,536 | - | - | [mtrl-gemma-4-e2b-lora.yaml](../recipes_collection/recipes/fine-tuning/gemma/mtrl-gemma-4-e2b-lora.yaml) | - |
+
 #### Gemma 4.31B It
 
 | Model | Framework | Technique | Adapter | Seq Length | Nodes | Instance Type | Recipe | Launcher Script |
 |-----|-----|-----|-----|-----|-----|-----|-----|-----|
 | Agentic RFT for Gemma 4 31B Lora IT | mtrl | Agentic RFT | LoRA | 65,536 | - | - | [mtrl-gemma-4-31b-lora.yaml](../recipes_collection/recipes/fine-tuning/gemma/mtrl-gemma-4-31b-lora.yaml) | - |
+
+### Nemotron Models
+
+#### Nemotron 3.5 Lightning 30B A3b Bf16
+
+| Model | Framework | Technique | Adapter | Seq Length | Nodes | Instance Type | Recipe | Launcher Script |
+|-----|-----|-----|-----|-----|-----|-----|-----|-----|
+| Agentic RFT for NVIDIA Nemotron 3.5 Lightning 30B A3B BF16 Lora | mtrl | Agentic RFT | LoRA | 65,536 | - | - | [mtrl-nvidia-nemotron-3-dot-5-lightning-30b-a3b-bf-16-lora.yaml](../recipes_collection/recipes/fine-tuning/nemotron-0_7_0/mtrl-nvidia-nemotron-3-dot-5-lightning-30b-a3b-bf-16-lora.yaml) | - |
 
 ### Nova Models
 
@@ -266,6 +280,12 @@ This document provides a comprehensive catalog of all available recipes organize
 | Model | Framework | Technique | Adapter | Seq Length | Nodes | Instance Type | Recipe | Launcher Script |
 |-----|-----|-----|-----|-----|-----|-----|-----|-----|
 | Agentic RFT for Qwen 3.6 27B Lora | mtrl | Agentic RFT | LoRA | 65,536 | - | - | [mtrl-qwen-3-dot-6-27b-lora.yaml](../recipes_collection/recipes/fine-tuning/qwen-0_7_0/mtrl-qwen-3-dot-6-27b-lora.yaml) | - |
+
+#### Qwen 3.6 35B A3b
+
+| Model | Framework | Technique | Adapter | Seq Length | Nodes | Instance Type | Recipe | Launcher Script |
+|-----|-----|-----|-----|-----|-----|-----|-----|-----|
+| Agentic RFT for Qwen3.6 35B A3B Lora | mtrl | Agentic RFT | LoRA | 65,536 | - | - | [mtrl-qwen-3-dot-6-35b-a3b-lora.yaml](../recipes_collection/recipes/fine-tuning/qwen-0_7_0/mtrl-qwen-3-dot-6-35b-a3b-lora.yaml) | - |
 
 #### Qwen 3.8 27B
 
@@ -508,9 +528,13 @@ VERL recipes support reinforcement learning from AI feedback (RLAIF) and verifia
 
 | Model | Framework | Technique | Adapter | Seq Length | Nodes | Instance Type | Recipe | Launcher Script |
 |-----|-----|-----|-----|-----|-----|-----|-----|-----|
+| GPT-OSS 120B DPO Full Fine-Tuning (16k) | verl | DPO | FFT | 16,384 | 4 | p5.48xlarge | [verl-dpo-gpt-oss-120b-p5-48xl-16k-tt-fft.yaml](../recipes_collection/recipes/fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-120b-p5-48xl-16k-tt-fft.yaml) | [run_verl_dpo_gpt_oss_120b_p5_48xl_16k_tt_fft.sh](../launcher_scripts/gpt_oss-0_7_0/run_verl_dpo_gpt_oss_120b_p5_48xl_16k_tt_fft.sh) |
 | GPT-OSS 120B DPO LoRA Fine-Tuning (4k) | verl | DPO | LoRA | 4,096 | 1 | p5.48xlarge, p5e.48xlarge, p5en.48xlarge | [verl-dpo-gpt-oss-120b-p5-48xl-4k-tt-lora.yaml](../recipes_collection/recipes/fine-tuning/gpt_oss-0_7_0/verl-dpo-gpt-oss-120b-p5-48xl-4k-tt-lora.yaml) | [run_verl_dpo_gpt_oss_120b_p5_48xl_4k_tt_lora.sh](../launcher_scripts/gpt_oss-0_7_0/run_verl_dpo_gpt_oss_120b_p5_48xl_4k_tt_lora.sh) |
+| GPT-OSS 120B GRPO RLVR Fine-Tuning | verl | GRPO | FFT | 131,072 | 4 | p5.48xlarge | [verl-grpo-rlvr-gpt-oss-120b-fft.yaml](../recipes_collection/recipes/fine-tuning/gpt_oss-0_7_0/verl-grpo-rlvr-gpt-oss-120b-fft.yaml) | [run_verl_grpo_rlvr_gpt_oss_120b_fft.sh](../launcher_scripts/gpt_oss-0_7_0/run_verl_grpo_rlvr_gpt_oss_120b_fft.sh) |
 | GPT OSS 120B GRPO RLVR Fine-Tuning with LoRA | verl | GRPO | LoRA | 32,768 | 1 | p5e.48xlarge, p5en.48xlarge | [verl-grpo-rlvr-gpt-oss-120b-lora.yaml](../recipes_collection/recipes/fine-tuning/gpt_oss/verl-grpo-rlvr-gpt-oss-120b-lora.yaml) | [run_verl_grpo_rlvr_gpt_oss_120b_lora.sh](../launcher_scripts/gpt_oss/run_verl_grpo_rlvr_gpt_oss_120b_lora.sh) |
+| GPT-OSS 120B GRPO RLAIF Fine-Tuning | verl | GRPO + RLAIF | FFT | 98,304 | 4 | p5.48xlarge | [verl-grpo-rlaif-gpt-oss-120b-fft.yaml](../recipes_collection/recipes/fine-tuning/gpt_oss-0_7_0/verl-grpo-rlaif-gpt-oss-120b-fft.yaml) | [run_verl_grpo_rlaif_gpt_oss_120b_fft.sh](../launcher_scripts/gpt_oss-0_7_0/run_verl_grpo_rlaif_gpt_oss_120b_fft.sh) |
 | GPT OSS 120B GRPO RLAIF Fine-Tuning with LoRA | verl | GRPO + RLAIF | LoRA | 32,768 | 1 | p5e.48xlarge, p5en.48xlarge | [verl-grpo-rlaif-gpt-oss-120b-lora.yaml](../recipes_collection/recipes/fine-tuning/gpt_oss/verl-grpo-rlaif-gpt-oss-120b-lora.yaml) | [run_verl_grpo_rlaif_gpt_oss_120b_lora.sh](../launcher_scripts/gpt_oss/run_verl_grpo_rlaif_gpt_oss_120b_lora.sh) |
+| GPT-OSS 120B SFT Full Fine-Tuning (128k) | verl | SFT | FFT | 131,072 | 4 | p5.48xlarge | [verl-sft-gpt-oss-120b-p5-48xl-128k-tt-fft.yaml](../recipes_collection/recipes/fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-120b-p5-48xl-128k-tt-fft.yaml) | [run_verl_sft_gpt_oss_120b_p5_48xl_128k_tt_fft.sh](../launcher_scripts/gpt_oss-0_7_0/run_verl_sft_gpt_oss_120b_p5_48xl_128k_tt_fft.sh) |
 | GPT-OSS 120B SFT LoRA Fine-Tuning (16k) | verl | SFT | LoRA | 16,384 | 1 | p5.48xlarge, p5e.48xlarge, p5en.48xlarge | [verl-sft-gpt-oss-120b-p5-48xl-16k-tt-lora.yaml](../recipes_collection/recipes/fine-tuning/gpt_oss-0_7_0/verl-sft-gpt-oss-120b-p5-48xl-16k-tt-lora.yaml) | [run_verl_sft_gpt_oss_120b_p5_48xl_16k_tt_lora.sh](../launcher_scripts/gpt_oss-0_7_0/run_verl_sft_gpt_oss_120b_p5_48xl_16k_tt_lora.sh) |
 
 #### GPT-OSS 20B
@@ -992,8 +1016,8 @@ VERL recipes support reinforcement learning from AI feedback (RLAIF) and verifia
 | Qwen 3.5 122B A10B GRPO RLVR Fine-Tuning with LoRA | verl | GRPO | LoRA | 32,768 | 2 | p5.48xlarge | [verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-lora.yaml](../recipes_collection/recipes/fine-tuning/qwen-0_7_0/verl-grpo-rlvr-qwen-3-dot-5-122b-a10b-lora.yaml) | [run_verl_grpo_rlvr_qwen_3_dot_5_122b_a10b_lora.sh](../launcher_scripts/qwen-0_7_0/run_verl_grpo_rlvr_qwen_3_dot_5_122b_a10b_lora.sh) |
 | Qwen 3.5 122B A10B GRPO RLAIF Fine-Tuning | verl | GRPO + RLAIF | FFT | 32,768 | 4 | p5.48xlarge | [verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-fft.yaml](../recipes_collection/recipes/fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-fft.yaml) | [run_verl_grpo_rlaif_qwen_3_dot_5_122b_a10b_fft.sh](../launcher_scripts/qwen-0_7_0/run_verl_grpo_rlaif_qwen_3_dot_5_122b_a10b_fft.sh) |
 | Qwen 3.5 122B A10B GRPO RLAIF Fine-Tuning with LoRA | verl | GRPO + RLAIF | LoRA | 32,768 | 2 | p5.48xlarge | [verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-lora.yaml](../recipes_collection/recipes/fine-tuning/qwen-0_7_0/verl-grpo-rlaif-qwen-3-dot-5-122b-a10b-lora.yaml) | [run_verl_grpo_rlaif_qwen_3_dot_5_122b_a10b_lora.sh](../launcher_scripts/qwen-0_7_0/run_verl_grpo_rlaif_qwen_3_dot_5_122b_a10b_lora.sh) |
-| Qwen 3.5 122B A10B SFT Full Fine-Tuning | verl | SFT | FFT | 16,384 | 4 | p5.48xlarge | [verl-sft-qwen-3-dot-5-122b-a10b-fft.yaml](../recipes_collection/recipes/fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-fft.yaml) | [run_verl_sft_qwen_3_dot_5_122b_a10b_fft.sh](../launcher_scripts/qwen-0_7_0/run_verl_sft_qwen_3_dot_5_122b_a10b_fft.sh) |
-| Qwen 3.5 122B A10B SFT LoRA Fine-Tuning | verl | SFT | LoRA | 32,768 | 2 | p5.48xlarge | [verl-sft-qwen-3-dot-5-122b-a10b-lora.yaml](../recipes_collection/recipes/fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-lora.yaml) | [run_verl_sft_qwen_3_dot_5_122b_a10b_lora.sh](../launcher_scripts/qwen-0_7_0/run_verl_sft_qwen_3_dot_5_122b_a10b_lora.sh) |
+| Qwen 3.5 122B A10B SFT Full Fine-Tuning (16k) | verl | SFT | FFT | 16,384 | 4 | p5.48xlarge | [verl-sft-qwen-3-dot-5-122b-a10b-p5-48xl-16k-tt-fft.yaml](../recipes_collection/recipes/fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-p5-48xl-16k-tt-fft.yaml) | [run_verl_sft_qwen_3_dot_5_122b_a10b_p5_48xl_16k_tt_fft.sh](../launcher_scripts/qwen-0_7_0/run_verl_sft_qwen_3_dot_5_122b_a10b_p5_48xl_16k_tt_fft.sh) |
+| Qwen 3.5 122B A10B SFT LoRA Fine-Tuning (16k) | verl | SFT | LoRA | 16,384 | 2 | p5.48xlarge | [verl-sft-qwen-3-dot-5-122b-a10b-p5-48xl-16k-tt-lora.yaml](../recipes_collection/recipes/fine-tuning/qwen-0_7_0/verl-sft-qwen-3-dot-5-122b-a10b-p5-48xl-16k-tt-lora.yaml) | [run_verl_sft_qwen_3_dot_5_122b_a10b_p5_48xl_16k_tt_lora.sh](../launcher_scripts/qwen-0_7_0/run_verl_sft_qwen_3_dot_5_122b_a10b_p5_48xl_16k_tt_lora.sh) |
 
 #### Qwen 3.5 27B
 

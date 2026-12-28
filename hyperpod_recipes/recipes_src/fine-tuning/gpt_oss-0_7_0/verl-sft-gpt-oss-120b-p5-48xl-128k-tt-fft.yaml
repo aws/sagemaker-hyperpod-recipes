@@ -1,0 +1,25 @@
+defaults:
+  - /hydra_config/verl-0_7_0/recipe/verl-sft-gpt-oss-120b-fft
+  - _self_
+
+display_name: "GPT-OSS 120B SFT Full Fine-Tuning (128k)"
+instance_types: ["ml.p5.48xlarge"]
+
+training_config:
+  data:
+    # 128K, the model's maximum. Ulysses SP 8 splits each row across a node's 8 GPUs, so
+    # max_length = max_token_len_per_gpu x SP.
+    max_length: 131072
+    max_token_len_per_gpu: 16384
+
+  engine:
+    # Kept on GPU, the bf16 shards + AdamW state (~22 GB per GPU) don't fit at 128K.
+    param_offload: true
+    optimizer_offload: true
+    # Keep off: it keeps gradients on CPU, and clipping then fails on the NCCL-only process group.
+    offload_policy: false
+    ulysses_sequence_parallel_size: 8
+
+  trainer:
+    # Must equal trainer.num_nodes: this is the world size declared to verl in verl_config.yaml.
+    nnodes: 4

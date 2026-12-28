@@ -177,6 +177,7 @@
                         "default": {
                             "Model_ID": {
                                 "huggingface-vlm-gemma-4-31b-it": 1e-05,
+                                "huggingface-vlm-gemma-4-e2b-instruct": 1e-05,
                                 "openai-reasoning-gpt-oss-20b": 1e-05,
                                 "default": 4e-05
                             }
